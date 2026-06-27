@@ -1,23 +1,11 @@
-import json
-import os
+
 from database import listar_livros
 from modelos.livraria import Livraria
 from modelos.catalogo.livro import Livro
 from ml_previsao.previsao import prever_vendas
 from ml_previsao.sinopse import gerar_sinopse
-from database import listar_livros
+from database import listar_livros, adicionar_livro
 
-ARQUIVO_CATALOGO = 'catalogo.json'
-
-def salvar_catalogo(livraria):
-    with open(ARQUIVO_CATALOGO, 'w', encoding='utf-8') as f:
-        json.dump([{
-            "titulo": livro._titulo,
-            "preco": livro._preco,
-            "autor": livro.autor,
-            "genero": livro.genero
-        } for livro in livraria._catalogo], f, ensure_ascii=False, indent=4)
-    print(" Catálogo salvo com sucesso!")
 
 def carregar_catalogo(livraria):
     for id, titulo, autor, preco, genero in listar_livros():
@@ -144,8 +132,10 @@ def menu_administrador(livraria):
             preco = float(input("Digite o preço do livro: "))
             livro = Livro(titulo, preco, autor, genero)
             livraria.adicionar_no_catalogo(livro)
-            salvar_catalogo(livraria)
-        elif opcao == "4":
+            adicionar_livro(titulo, autor, preco, genero) 
+            print("Livro adicionado ao catálogo!")
+
+        elif opcao == '4':
             break
         elif opcao == "5":
             print("Até logo!")
