@@ -1,0 +1,32 @@
+[
+    {
+        "titulo": "Ponciá Vicêncio",
+        "preco": 39.9,
+        "autor": "Conceição Evaristo",
+        "genero": "Literatura Brasileira"
+    },
+    {
+        "titulo": "Gabriela, Cravo e Canela",
+        "preco": 44.9,
+        "autor": "Jorge Amado",
+        "genero": "Romance"
+    },
+    {
+        "titulo": "Grande Sertão: Veredas",
+        "preco": 49.9,
+        "autor": "Guimarães Rosa",
+        "genero": "Romance Regional"
+    },
+    {
+        "titulo": "Tudo é Rio",
+        "preco": 34.9,
+        "autor": "Carla Madeira",
+        "genero": "Romance Contemporâneo"
+    },
+    {
+        "titulo": "A Hora da Estrela",
+        "preco": 29.9,
+        "autor": "Clarice Lispector",
+        "genero": "Literatura Brasileira"
+    }
+]
