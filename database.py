@@ -7,6 +7,7 @@ def listar_livros():
     livros = cursor.fetchall()
     conn.close()
     return livros
+
 def adicionar_livro(titulo, autor, preco, genero):
     conn = sqlite3.connect('Livraria.db')
     cursor = conn.cursor()
@@ -50,6 +51,29 @@ def remover_livro(livro_id):
     )
     conn.commit()
     conn.close()
+
+def listar_livros_por_genero(genero):
+    conn = sqlite3.connect('Livraria.db')
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM livros WHERE genero = ? COLLATE NOCASE",
+        (genero,)
+    )
+    livros = cursor.fetchall()
+    conn.close()
+    return livros
+
+
+def listar_livros_por_preco_maximo(preco_max):
+    conn = sqlite3.connect('Livraria.db')
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM livros WHERE preco <= ?",
+        (preco_max,)
+    )
+    livros = cursor.fetchall()
+    conn.close()
+    return livros
 
 if __name__ == "__main__":
     for livro in listar_livros():
