@@ -5,7 +5,7 @@ from modelos.catalogo.livro import Livro
 from ml_previsao.previsao import prever_vendas
 from ml_previsao.sinopse import gerar_sinopse
 from database import listar_livros, adicionar_livro
-
+from database import listar_livros_por_genero, listar_livros_por_preco_maximo, listar_livros_por_preco_minimo
 
 def carregar_catalogo(livraria):
     for id, titulo, autor, preco, genero in listar_livros():
@@ -39,11 +39,14 @@ def menu_cliente(livraria, carrinho):
         print("=" * 30)
         print("1. Ver catálogo completo")
         print("2. Filtrar por gênero")
-        print("3. Filtrar por preço")
-        print("4. Ver carrinho")
-        print("5. Voltar ao menu principal")
-        print("6. Sair da livraria")
+        print("3. Filtrar por preço máximo")
+        print("4. Filtrar por preço mínimo")
+        print("5. Ver carrinho")
+        print("6. Voltar ao menu principal")
+        print("7. Sair da livraria")
+
         opcao = input("Escolha: ")
+
         if opcao == "1":
             livraria.listar_catalogo()
             escolher_livro(livraria._catalogo, carrinho)
@@ -52,18 +55,34 @@ def menu_cliente(livraria, carrinho):
             livros = livraria.listar_livros_por_genero(genero)
             escolher_livro(livros, carrinho)
         elif opcao == "3":
-            preco = float(input("Digite o preço máximo: "))
-            livros = livraria.filtrar_por_preco(preco)
-            escolher_livro(livros, carrinho)
+            while True:
+                preco = float(input("Digite o preço máximo: "))
+                livros = livraria.filtrar_por_preco(preco)
+                if livros:
+                    escolher_livro(livros, carrinho)
+                    break
+                escolha = input("\nNenhum livro encontrado. Tentar outro valor (sim) ou voltar ao menu (menu)? ")
+                if escolha.lower() != "sim":
+                    break
         elif opcao == "4":
-            ver_carrinho(carrinho)
+            while True:
+                preco = float(input("Digite o preço mínimo: "))
+                livros = livraria.filtrar_por_preco_minimo(preco)
+                if livros:
+                    escolher_livro(livros, carrinho)
+                    break
+                escolha = input("\nNenhum livro encontrado. Tentar outro valor (sim) ou voltar ao menu (menu)? ")
+                if escolha.lower() != "sim":
+                    break
         elif opcao == "5":
-            break
+            ver_carrinho(carrinho)
         elif opcao == "6":
+            break
+        elif opcao == "7":
             print("Até logo!")
             exit()
         else:
-            print("Opção inválida! Digite 1, 2, 3, 4, 5 ou 6.")
+            print("Opção inválida! Digite 1, 2, 3, 4, 5, 6 ou 7.")
 
 def ver_carrinho(carrinho):
     if not carrinho:
