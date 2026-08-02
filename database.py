@@ -1,12 +1,17 @@
 import sqlite3
 
-def listar_livros():
+def contar_livros_por_categoria():
     conn = sqlite3.connect('Livraria.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM livros")
-    livros = cursor.fetchall()
+    cursor.execute("""
+        SELECT categoria.titulo, COUNT(*) AS quantidade
+        FROM livros
+        JOIN categoria ON livros.categoria_id = categoria.id
+        GROUP BY categoria.titulo
+    """)
+    resultado = cursor.fetchall()
     conn.close()
-    return livros
+    return resultado
 
 def adicionar_livro(titulo, autor, preco, genero):
     conn = sqlite3.connect('Livraria.db')
@@ -52,6 +57,14 @@ def remover_livro(livro_id):
     conn.commit()
     conn.close()
 
+def listar_livros():
+    conn = sqlite3.connect('Livraria.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM livros")
+    livros = cursor.fetchall()
+    conn.close()
+    return livros
+
 def listar_livros_por_genero(genero):
     conn = sqlite3.connect('Livraria.db')
     cursor = conn.cursor()
@@ -70,6 +83,18 @@ def listar_livros_por_preco_maximo(preco_max):
     cursor.execute(
         "SELECT * FROM livros WHERE preco <= ?",
         (preco_max,)
+    )
+    livros = cursor.fetchall()
+    conn.close()
+    return livros
+
+
+def listar_livros_por_preco_minimo(preco_min):
+    conn = sqlite3.connect('Livraria.db')
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT * FROM livros WHERE preco >= ?",
+        (preco_min,)
     )
     livros = cursor.fetchall()
     conn.close()
