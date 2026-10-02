@@ -1,39 +1,97 @@
+from database import list_books
+from getpass import getpass
+from models.bookstore import Bookstore
+from models.catalog.book import Book
+from ml_forecast.forecast import predict_sales
+from ml_forecast.synopsis import generate_synopsis
+from database import list_books, add_book
+from database import list_books_by_genre, list_books
 
-from database import listar_livros
-from modelos.livraria import Livraria
-from modelos.catalogo.livro import Livro
-from ml_previsao.previsao import prever_vendas
-from ml_previsao.sinopse import gerar_sinopse
-from database import listar_livros, adicionar_livro
-from database import listar_livros_por_genero, listar_livros_por_preco_maximo, listar_livros_por_preco_minimo
 
-def carregar_catalogo(livraria):
-    for id, titulo, autor, preco, genero in listar_livros():
-        livro = Livro(titulo, preco, autor, genero)
-        livraria.adicionar_no_catalogo(livro)
+def load_catalog(bookstore):
+    for book_id, title, author, price, genre in list_books():
+        book = Book(title, price, author, genre)
+        bookstore.add_to_catalog(book)
         
-def escolher_livro(livros_exibidos, carrinho):
-    if not livros_exibidos:
+def after_adding_to_cart(displayed_books, cart):
+    print("\n1. Ver carrinho e finalizar compra")
+    print("2. Continuar escolhendo livros")
+    print("3. Voltar ao menu")
+    option = input("Escolha: ")
+    if option == "1":
+        view_cart(cart)
+    elif option == "2":
+        choose_book(displayed_books, cart)
+    elif option != "3":
+        print("Opção inválida!")
+
+def choose_book(displayed_books, cart):
+    if not displayed_books:
         return
-    escolher = input("\nDeseja escolher um livro? (sim/não): ")
-    if escolher.lower() == 'sim':
+    choice = input("\nDeseja escolher um livro? (sim/não): ")
+    if choice.lower() == 'sim':
         try:
-            numero = int(input("Digite o número do livro: "))
-            livro = livros_exibidos[numero - 1]
-            print(f'\n Ótima escolha! "{livro._titulo}" está disponível.')
-            sinopse = gerar_sinopse(livro._titulo, livro.autor)
-            print(f'\n Sinopse:\n{sinopse}')
+            number = int(input("Digite o número do livro: "))
+            book = displayed_books[number - 1]
+            print(f'\n Ótima escolha! "{book._title}" está disponível.')
+            synopsis = generate_synopsis(book._title, book.author)
+            print(f'\n Sinopse:\n{synopsis}')
             print("\n1. Adicionar ao carrinho")
             print("2. Ver catálogo novamente")
             print("3. Voltar")
-            opcao = input("Escolha: ")
-            if opcao == "1":
-                carrinho.append(livro)
-                print(f' "{livro._titulo}" adicionado ao carrinho!')
+            option = input("Escolha: ")
+            if option == "1":
+                cart.append(book)
+                print(f' "{book._title}" adicionado ao carrinho!')
+                after_adding_to_cart(displayed_books, cart)
         except (ValueError, IndexError):
             print("Número inválido!")
 
-def menu_cliente(livraria, carrinho):
+
+def filter_and_choose(bookstore, cart, message, filter_method):
+    while True:
+        price = float(input(message))
+        books = filter_method(price)
+        if books:
+            choose_book(books, cart)
+            break
+        choice = input("\nNenhum livro encontrado. Tentar outro valor (sim) ou voltar ao menu (menu)? ")
+        if choice.lower() != "sim":
+            break
+
+
+def catalog_option(bookstore, cart):
+    bookstore.list_catalog()
+    choose_book(bookstore._catalog, cart)
+
+
+def filter_by_genre_option(bookstore, cart):
+    genre = input("Digite o gênero desejado: ")
+    books = bookstore.list_books_by_genre(genre)
+    choose_book(books, cart)
+
+
+def max_price_option(bookstore, cart):
+    filter_and_choose(bookstore, cart, "Digite o preço máximo: ", bookstore.filter_by_price)
+
+
+def min_price_option(bookstore, cart):
+    filter_and_choose(bookstore, cart, "Digite o preço mínimo: ", bookstore.filter_by_min_price)
+
+
+def view_cart_option(bookstore, cart):
+    view_cart(cart)
+
+
+def customer_menu(bookstore, cart):
+    actions = {
+        "1": catalog_option,
+        "2": filter_by_genre_option,
+        "3": max_price_option,
+        "4": min_price_option,
+        "5": view_cart_option,
+    }
+
     while True:
         print("\n Área do Cliente")
         print("=" * 30)
@@ -45,69 +103,44 @@ def menu_cliente(livraria, carrinho):
         print("6. Voltar ao menu principal")
         print("7. Sair da livraria")
 
-        opcao = input("Escolha: ")
+        option = input("Escolha: ")
 
-        if opcao == "1":
-            livraria.listar_catalogo()
-            escolher_livro(livraria._catalogo, carrinho)
-        elif opcao == "2":
-            genero = input("Digite o gênero desejado: ")
-            livros = livraria.listar_livros_por_genero(genero)
-            escolher_livro(livros, carrinho)
-        elif opcao == "3":
-            while True:
-                preco = float(input("Digite o preço máximo: "))
-                livros = livraria.filtrar_por_preco(preco)
-                if livros:
-                    escolher_livro(livros, carrinho)
-                    break
-                escolha = input("\nNenhum livro encontrado. Tentar outro valor (sim) ou voltar ao menu (menu)? ")
-                if escolha.lower() != "sim":
-                    break
-        elif opcao == "4":
-            while True:
-                preco = float(input("Digite o preço mínimo: "))
-                livros = livraria.filtrar_por_preco_minimo(preco)
-                if livros:
-                    escolher_livro(livros, carrinho)
-                    break
-                escolha = input("\nNenhum livro encontrado. Tentar outro valor (sim) ou voltar ao menu (menu)? ")
-                if escolha.lower() != "sim":
-                    break
-        elif opcao == "5":
-            ver_carrinho(carrinho)
-        elif opcao == "6":
+        if option == "6":
             break
-        elif opcao == "7":
+        elif option == "7":
             print("Até logo!")
             exit()
+        elif option in actions:
+            actions[option](bookstore, cart)
         else:
             print("Opção inválida! Digite 1, 2, 3, 4, 5, 6 ou 7.")
 
-def ver_carrinho(carrinho):
-    if not carrinho:
+
+def view_cart(cart):
+    if not cart:
         print("\nSeu carrinho está vazio.")
         return
     print("\n Seu Carrinho")
     print("=" * 40)
     total = 0
-    for i, livro in enumerate(carrinho, start=1):
-        print(f"  {i}. {livro._titulo} — R${livro._preco:.2f}")
-        total += livro._preco
+    for i, book in enumerate(cart, start=1):
+        print(f"  {i}. {book._title} — R${book._price:.2f}")
+        total += book._price
     print("-" * 40)
     print(f"  Total: R${total:.2f}")
     print("=" * 40)
     print("\n1. Finalizar compra")
     print("2. Voltar")
-    opcao = input("Escolha: ")
-    if opcao == "1":
-        pagamento(total)
-    elif opcao == "2":
+    option = input("Escolha: ")
+    if option == "1":
+        payment(total)
+    elif option == "2":
         return
     else:
         print("Opção inválida!")
-  
-def pagamento(total):
+
+
+def payment(total):
     print("\nPágina de Pagamento")
     print("=" * 40)
     print(f"  Total a pagar: R${total:.2f}")
@@ -115,19 +148,19 @@ def pagamento(total):
     print("1. Cartão de crédito")
     print("2. PIX")
     print("3. Boleto")
-    opcao = input("Escolha: ")
-    formas = {"1": "Cartão de crédito", "2": "PIX", "3": "Boleto"}
-    if opcao in formas:
-        print(f"\nPagamento via {formas[opcao]} confirmado!")
+    option = input("Escolha: ")
+    payment_methods = {"1": "Cartão de crédito", "2": "PIX", "3": "Boleto"}
+    if option in payment_methods:
+        print(f"\nPagamento via {payment_methods[option]} confirmado!")
         print("Obrigada pela compra na Curadoria Brasileira!")
     else:
         print("Opção inválida!")
-        return pagamento(total)
+        return payment(total)
 
-def menu_administrador(livraria):
-    SENHA = "admin123"
-    senha = input("Digite a senha: ")
-    if senha != SENHA:
+def admin_menu(bookstore):
+    PASSWORD = "admin123"
+    password = getpass("Digite a senha: ")
+    if password != PASSWORD:
         print("Senha incorreta!")
         return
 
@@ -139,33 +172,33 @@ def menu_administrador(livraria):
         print("3. Adicionar livro ao catálogo")
         print("4. Voltar")
         print("5. Sair do sistema")
-        opcao = input("Escolha: ")
-        if opcao == "1":
-            livraria.listar_catalogo()
-        elif opcao == "2":
-            prever_vendas(livraria._catalogo)
-        elif opcao == "3":
-            titulo = input("Digite o título do livro: ")
-            autor = input("Digite o autor do livro: ")
-            genero = input("Digite o gênero do livro: ")
-            preco = float(input("Digite o preço do livro: "))
-            livro = Livro(titulo, preco, autor, genero)
-            livraria.adicionar_no_catalogo(livro)
-            adicionar_livro(titulo, autor, preco, genero) 
+        option = input("Escolha: ")
+        if option == "1":
+            bookstore.list_catalog()
+        elif option == "2":
+            predict_sales(bookstore._catalog)
+        elif option == "3":
+            title = input("Digite o título do livro: ")
+            author = input("Digite o autor do livro: ")
+            genre = input("Digite o gênero do livro: ")
+            price = float(input("Digite o preço do livro: "))
+            book = Book(title, price, author, genre)
+            bookstore.add_to_catalog(book)
+            add_book(title, author, price, genre)
             print("Livro adicionado ao catálogo!")
 
-        elif opcao == '4':
+        elif option == '4':
             break
-        elif opcao == "5":
+        elif option == "5":
             print("Até logo!")
             exit()
         else:
             print("Opção inválida! Digite 1, 2, 3, 4 ou 5.")
 
-def LivrariaApp():
-    livraria = Livraria("Curadoria Brasileira", "Literatura Brasileira")
-    carrinho = []
-    carregar_catalogo(livraria)
+def BookstoreApp():
+    bookstore = Bookstore("Curadoria Brasileira", "Literatura Brasileira")
+    cart = []
+    load_catalog(bookstore)
 
     while True:
         print("\nBem-vinda à Curadoria Brasileira!")
@@ -173,16 +206,17 @@ def LivrariaApp():
         print("1. Área do Cliente")
         print("2. Área do Administrador")
         print("3. Sair")
-        opcao = input("Escolha: ")
-        if opcao == "1":
-            menu_cliente(livraria, carrinho)
-        elif opcao == "2":
-            menu_administrador(livraria)
-        elif opcao == "3":
+        option = input("Escolha: ")
+        if option == "1":
+            customer_menu(bookstore, cart)
+        elif option == "2":
+            admin_menu(bookstore)
+        elif option == "3":
             print("Até logo!")
             break
         else:
             print("Opção inválida! Digite 1, 2 ou 3.")
 
+
 if __name__ == '__main__':
-    LivrariaApp()
+    BookstoreApp()

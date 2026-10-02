@@ -1,6 +1,7 @@
 import sqlite3
+from database import DB_NAME
 
-conn = sqlite3.connect('Livraria.db')
+conn = sqlite3.connect(DB_NAME)
 cursor = conn.cursor()
 
 cursor.execute('''

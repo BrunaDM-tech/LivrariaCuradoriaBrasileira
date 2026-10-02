@@ -1,7 +1,10 @@
 import sqlite3
 
-def contar_livros_por_categoria():
-    conn = sqlite3.connect('Livraria.db')
+DB_NAME = 'bookstore.db'
+
+
+def count_books_by_category():
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute("""
         SELECT categoria.titulo, COUNT(*) AS quantidade
@@ -9,98 +12,100 @@ def contar_livros_por_categoria():
         JOIN categoria ON livros.categoria_id = categoria.id
         GROUP BY categoria.titulo
     """)
-    resultado = cursor.fetchall()
+    result = cursor.fetchall()
     conn.close()
-    return resultado
+    return result
 
-def adicionar_livro(titulo, autor, preco, genero):
-    conn = sqlite3.connect('Livraria.db')
+def add_book(title, author, price, genre):
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
         "INSERT INTO livros (titulo, autor, preco, genero) VALUES (?, ?, ?, ?)",
-        (titulo, autor, preco, genero)
+        (title, author, price, genre)
     )
     conn.commit()
     conn.close()
 
 
-def buscar_livro_por_titulo(titulo):
-    conn = sqlite3.connect('Livraria.db')
+def find_book_by_title(title):
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
         "SELECT * FROM livros WHERE titulo LIKE ?",
-        (f"%{titulo}%",)
+        (f"%{title}%",)
     )
-    resultado = cursor.fetchall()
+    result = cursor.fetchall()
     conn.close()
-    return resultado
+    return result
 
 
-def atualizar_preco(livro_id, novo_preco):
-    conn = sqlite3.connect('Livraria.db')
+def update_price(book_id, new_price):
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
         "UPDATE livros SET preco = ? WHERE id = ?",
-        (novo_preco, livro_id)
+        (new_price, book_id)
     )
     conn.commit()
     conn.close()
 
 
-def remover_livro(livro_id):
-    conn = sqlite3.connect('Livraria.db')
+def remove_book(book_id):
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
         "DELETE FROM livros WHERE id = ?",
-        (livro_id,)
+        (book_id,)
     )
     conn.commit()
     conn.close()
 
-def listar_livros():
-    conn = sqlite3.connect('Livraria.db')
+
+def list_books():
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute("SELECT * FROM livros")
-    livros = cursor.fetchall()
+    books = cursor.fetchall()
     conn.close()
-    return livros
+    return books
 
-def listar_livros_por_genero(genero):
-    conn = sqlite3.connect('Livraria.db')
+
+def list_books_by_genre(genre):
+    conn = sqlite3.connect('DB_NAME')
     cursor = conn.cursor()
     cursor.execute(
         "SELECT * FROM livros WHERE genero = ? COLLATE NOCASE",
-        (genero,)
+        (genre,)
     )
-    livros = cursor.fetchall()
+    books = cursor.fetchall()
     conn.close()
-    return livros
+    return books
 
 
-def listar_livros_por_preco_maximo(preco_max):
-    conn = sqlite3.connect('Livraria.db')
+def list_books_by_max_price(max_price):
+    conn = sqlite3.connect('DB_NAME')
     cursor = conn.cursor()
     cursor.execute(
         "SELECT * FROM livros WHERE preco <= ?",
-        (preco_max,)
+        (max_price,)
     )
-    livros = cursor.fetchall()
+    books = cursor.fetchall()
     conn.close()
-    return livros
+    return books
 
 
-def listar_livros_por_preco_minimo(preco_min):
-    conn = sqlite3.connect('Livraria.db')
+def list_books_by_min_price(min_price):
+    conn = sqlite3.connect('DB_NAME')
     cursor = conn.cursor()
     cursor.execute(
         "SELECT * FROM livros WHERE preco >= ?",
-        (preco_min,)
+        (min_price,)
     )
-    livros = cursor.fetchall()
+    books = cursor.fetchall()
     conn.close()
-    return livros
+    return books
+
 
 if __name__ == "__main__":
-    for livro in listar_livros():
-        print(livro)
-    
+    for book in list_books():
+        print(book)
