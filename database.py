@@ -16,6 +16,7 @@ def count_books_by_category():
     conn.close()
     return result
 
+
 def add_book(title, author, price, genre):
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
@@ -26,6 +27,19 @@ def add_book(title, author, price, genre):
     conn.commit()
     conn.close()
 
+def insert_book(title, author, price, genre):
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO livros (titulo, autor, preco, genero) VALUES (?, ?, ?, ?)",
+        (title, author, price, genre)
+    )
+    conn.commit()
+    book_id = cursor.lastrowid
+    cursor.execute("SELECT * FROM livros WHERE id = ?", (book_id,))
+    book = cursor.fetchone()
+    conn.close()
+    return book
 
 def find_book_by_title(title):
     conn = sqlite3.connect(DB_NAME)
@@ -71,7 +85,7 @@ def list_books():
 
 
 def list_books_by_genre(genre):
-    conn = sqlite3.connect('DB_NAME')
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
         "SELECT * FROM livros WHERE genero = ? COLLATE NOCASE",
@@ -83,7 +97,7 @@ def list_books_by_genre(genre):
 
 
 def list_books_by_max_price(max_price):
-    conn = sqlite3.connect('DB_NAME')
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
         "SELECT * FROM livros WHERE preco <= ?",
@@ -95,7 +109,7 @@ def list_books_by_max_price(max_price):
 
 
 def list_books_by_min_price(min_price):
-    conn = sqlite3.connect('DB_NAME')
+    conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
         "SELECT * FROM livros WHERE preco >= ?",
@@ -104,6 +118,40 @@ def list_books_by_min_price(min_price):
     books = cursor.fetchall()
     conn.close()
     return books
+
+
+def search_books(genre=None, min_price=None, max_price=None, title=None):
+    query = "SELECT * FROM livros WHERE 1=1"
+    params = []
+
+    if genre is not None:
+        query += " AND genero = ? COLLATE NOCASE"
+        params.append(genre)
+    if min_price is not None:
+        query += " AND preco >= ?"
+        params.append(min_price)
+    if max_price is not None:
+        query += " AND preco <= ?"
+        params.append(max_price)
+    if title is not None:
+        query += " AND titulo LIKE ?"
+        params.append(f"%{title}%")
+
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute(query, params)
+    books = cursor.fetchall()
+    conn.close()
+    return books
+
+
+def find_book_by_id(book_id):
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM livros WHERE id = ?", (book_id,))
+    book = cursor.fetchone()
+    conn.close()
+    return book
 
 
 if __name__ == "__main__":
