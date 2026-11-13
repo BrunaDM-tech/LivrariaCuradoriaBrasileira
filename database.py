@@ -153,6 +153,24 @@ def find_book_by_id(book_id):
     conn.close()
     return book
 
+def update_book(book_id, title, author, price, genre):
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE livros SET titulo = ?, autor = ?, preco = ?, genero = ? WHERE id = ?",
+        (title, author, price, genre, book_id)
+    )
+    conn.commit()
+    conn.close()
+    return find_book_by_id(book_id)
+
+def remove_book(book_id: int):
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM books WHERE id = ?", (book_id,))
+    conn.commit()
+    conn.close()
+    
 
 if __name__ == "__main__":
     for book in list_books():

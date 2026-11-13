@@ -1,7 +1,7 @@
 from fastapi import FastAPI, HTTPException
-
-from database import search_books, find_book_by_id, insert_book
+from database import search_books, find_book_by_id, insert_book, update_book, remove_book
 from schemas import BookResponse, BookCreate
+
 
 app = FastAPI(title="Livraria Curadoria Brasileira")
 
@@ -42,3 +42,23 @@ def create_book(book: BookCreate):
     genre = book.genre
     row = insert_book(title, author, price, genre)
     return to_book_response(row)
+
+@app.put("/books/{book_id}", response_model=BookResponse)
+def update_book_route(book_id: int, book: BookCreate):
+    row = find_book_by_id(book_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Livro não encontrado")
+    title = book.title
+    author = book.author
+    price = book.price
+    genre = book.genre
+    updated_row = update_book(book_id, title, author, price, genre)
+    return to_book_response(updated_row)
+
+@app.delete("/books/{book_id}", status_code=204)
+def delete_book_route(book_id: int):
+    row = find_book_by_id(book_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Livro não encontrado")
+    remove_book(book_id)
+    return None
