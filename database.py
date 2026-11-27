@@ -63,18 +63,6 @@ def update_price(book_id, new_price):
     conn.commit()
     conn.close()
 
-
-def remove_book(book_id):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "DELETE FROM livros WHERE id = ?",
-        (book_id,)
-    )
-    conn.commit()
-    conn.close()
-
-
 def list_books():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
@@ -167,7 +155,7 @@ def update_book(book_id, title, author, price, genre):
 def remove_book(book_id: int):
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM books WHERE id = ?", (book_id,))
+    cursor.execute("DELETE FROM livros WHERE id = ?", (book_id,))
     conn.commit()
     conn.close()
     

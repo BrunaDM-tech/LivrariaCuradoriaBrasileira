@@ -1,7 +1,13 @@
 from fastapi import FastAPI, HTTPException
-from database import search_books, find_book_by_id, insert_book, update_book, remove_book
-from schemas import BookResponse, BookCreate
 
+from database import (
+    find_book_by_id,
+    insert_book,
+    remove_book,
+    search_books,
+    update_book,
+)
+from schemas import BookCreate, BookResponse
 
 app = FastAPI(title="Livraria Curadoria Brasileira")
 
@@ -61,4 +67,3 @@ def delete_book_route(book_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="Livro não encontrado")
     remove_book(book_id)
-    return None

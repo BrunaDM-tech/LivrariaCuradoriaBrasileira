@@ -1,15 +1,15 @@
 import os
+import sys
 from getpass import getpass
+from pathlib import Path
 
+from dotenv import load_dotenv
 
-from database import list_books, add_book
-from models.bookstore import Bookstore  
-from models.catalog.book import Book
+from database import add_book, list_books
 from ml_forecast.forecast import predict_sales
 from ml_forecast.synopsis import generate_synopsis
-
-from pathlib import Path
-from dotenv import load_dotenv
+from models.bookstore import Bookstore
+from models.catalog.book import Book
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
@@ -129,7 +129,7 @@ def customer_menu(bookstore_instance, cart):
             break
         elif option == "7":
             print("Até logo!")
-            exit()
+            sys.exit()
         elif option in actions:
             actions[option](bookstore_instance, cart)
         else:
@@ -227,7 +227,7 @@ def admin_menu(bookstore_instance):
             break
         elif option == "5":
             print("Até logo!")
-            exit()
+            sys.exit()
         elif option in actions:
             actions[option]()
         else:
