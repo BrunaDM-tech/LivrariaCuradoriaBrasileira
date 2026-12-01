@@ -10,5 +10,9 @@ class Book(CatalogItem):
     def __str__(self):
         return self._title
 
-    def apply_discount(self):
-        self._price -= self._price * 0.10
+class Book(CatalogItem):
+    def __init__(self, title, price, author, genre, book_id=None):
+        super().__init__(title, price)
+        self.author = author
+        self.genre = genre
+        self.id = book_id
