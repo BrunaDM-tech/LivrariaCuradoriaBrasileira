@@ -1,9 +1,6 @@
-import sqlite3
+from sqlalchemy import text
 
-from database import DB_NAME
-
-conn = sqlite3.connect(DB_NAME)
-cursor = conn.cursor()
+from database import engine
 
 books = [
     ("Ponciá Vicêncio", "Conceição Evaristo", 39.90, "Literatura Brasileira"),
@@ -13,17 +10,20 @@ books = [
     ("A Hora da Estrela", "Clarice Lispector", 29.90, "Literatura Brasileira"),
 ]
 
-cursor.execute("SELECT COUNT(*) FROM livros")
-total = cursor.fetchone()[0]
+with engine.begin() as conn:
+    total = conn.execute(text("SELECT COUNT(*) FROM livros")).scalar()
 
-if total > 0:
-    print(f"A tabela já tem {total} livros. Nada foi alterado.")
-else:
-    cursor.executemany(
-        "INSERT INTO livros (titulo, autor, preco, genero) VALUES (?, ?, ?, ?)",
-        books
-    )
-    conn.commit()
-    print("Livros inseridos!")
-
-conn.close()
+    if total > 0:
+        print(f"A tabela já tem {total} livros. Nada foi alterado.")
+    else:
+        conn.execute(
+            text(
+                "INSERT INTO livros (titulo, autor, preco, genero) "
+                "VALUES (:titulo, :autor, :preco, :genero)"
+            ),
+            [
+                {"titulo": t, "autor": a, "preco": p, "genero": g}
+                for t, a, p, g in books
+            ],
+        )
+        print("Livros inseridos!")

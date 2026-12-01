@@ -5,7 +5,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from database import add_book, list_books
+from database import add_book, add_customer, add_order, list_books
 from ml_forecast.forecast import predict_sales
 from ml_forecast.synopsis import generate_synopsis
 from models.bookstore import Bookstore
@@ -13,12 +13,14 @@ from models.catalog.book import Book
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
+
 def load_catalog(bookstore_instance):
     for book_id, title, author, price, genre in list_books():
-        book = Book(title, price, author, genre)
+        book = Book(title, price, author, genre, book_id)
         bookstore_instance.add_to_catalog(book)
 
-def after_adding_to_cart(displayed_books, cart):
+
+def after_adding_to_cart(bookstore_instance, cart):
     print("\n1. Ver carrinho e finalizar compra")
     print("2. Continuar escolhendo livros")
     print("3. Voltar ao menu")
@@ -26,17 +28,17 @@ def after_adding_to_cart(displayed_books, cart):
     if option == "1":
         view_cart(cart)
     elif option == "2":
-        choose_book(displayed_books, cart)
+        catalog_option(bookstore_instance, cart)
     elif option != "3":
         print("Opção inválida!")
 
 
-def choose_book(displayed_books, cart):
+def choose_book(displayed_books, cart, bookstore_instance):
     if not displayed_books:
         return
 
     choice = input("\nDeseja escolher um livro? (sim/não): ")
-    if choice.lower() != 'sim':
+    if choice.lower() != "sim":
         return
 
     try:
@@ -53,7 +55,9 @@ def choose_book(displayed_books, cart):
         if option == "1":
             cart.append(book)
             print(f'"{book._title}" adicionado ao carrinho!')
-            after_adding_to_cart(displayed_books, cart)
+            after_adding_to_cart(bookstore_instance, cart)
+        elif option == "2":
+            catalog_option(bookstore_instance, cart)
 
     except (ValueError, IndexError):
         print("Número inválido!")
@@ -62,7 +66,7 @@ def choose_book(displayed_books, cart):
 def show_book_details(book):
     print(f'\nÓtima escolha! "{book._title}" está disponível.')
     synopsis = generate_synopsis(book._title, book.author)
-    print(f'\nSinopse:\n{synopsis}')
+    print(f"\nSinopse:\n{synopsis}")
 
 
 def filter_and_choose(bookstore_instance, cart, message, filter_method):
@@ -74,7 +78,7 @@ def filter_and_choose(bookstore_instance, cart, message, filter_method):
             continue
         books = filter_method(price)
         if books:
-            choose_book(books, cart)
+            choose_book(books, cart, bookstore_instance)
             break
         choice = input("\nNenhum livro encontrado. Tentar outro valor (sim) ou voltar ao menu (menu)? ")
         if choice.lower() != "sim":
@@ -83,13 +87,13 @@ def filter_and_choose(bookstore_instance, cart, message, filter_method):
 
 def catalog_option(bookstore_instance, cart):
     bookstore_instance.list_catalog()
-    choose_book(bookstore_instance._catalog, cart)
+    choose_book(bookstore_instance._catalog, cart, bookstore_instance)
 
 
 def filter_by_genre_option(bookstore_instance, cart):
     genre = input("Digite o gênero desejado: ")
     books = bookstore_instance.list_books_by_genre(genre)
-    choose_book(books, cart)
+    choose_book(books, cart, bookstore_instance)
 
 
 def max_price_option(bookstore_instance, cart):
@@ -136,6 +140,23 @@ def customer_menu(bookstore_instance, cart):
             print("Opção inválida! Digite 1, 2, 3, 4, 5, 6 ou 7.")
 
 
+def register_customer():
+    print("\n--- Cadastro ---")
+    while True:
+        name = input("Nome: ").strip()
+        email = input("Email: ").strip()
+
+        if not name or not email:
+            print("Preencha nome e email.")
+            continue
+
+        if "@" not in email:
+            print("Email inválido.")
+            continue
+
+        return add_customer(name, email)
+
+
 def view_cart(cart):
     if not cart:
         print("\nSeu carrinho está vazio.")
@@ -152,7 +173,11 @@ def view_cart(cart):
     print("2. Voltar")
     option = input("Escolha: ")
     if option == "1":
+        print("\nFaça seu cadastro para finalizar a compra.")
+        customer_id = register_customer()
         payment(total)
+        add_order(customer_id, cart)
+        cart.clear()
     elif option == "2":
         return
     else:
@@ -185,21 +210,43 @@ def verify_admin_password():
 
 
 def add_book_to_catalog(bookstore_instance):
-    title = input("Digite o título do livro: ").strip()
-    author = input("Digite o autor do livro: ").strip()
-    genre = input("Digite o gênero do livro: ").strip()
-    try:
-        price = float(input("Digite o preço do livro: "))
-    except ValueError:
-        print("Erro: O preço deve ser um número válido.")
-        return
+    while True:
+        title = input("Digite o título do livro: ").strip()
+        author = input("Digite o autor do livro: ").strip()
+        genre = input("Digite o gênero do livro: ").strip()
+        price_text = input("Digite o preço do livro: ").strip().replace(",", ".")
 
-    if not title or not author or not genre or price <= 0:
-        print("Erro: preencha todos os campos e use um preço maior que zero.")
-        return
+        try:
+            price = float(price_text)
+        except ValueError:
+            print("Erro: O preço deve ser um número válido.\n")
+            continue
 
-    add_book(title, author, price, genre)
-    bookstore_instance.add_to_catalog(Book(title, price, author, genre))
+        if not title or not author or not genre or price <= 0:
+            print("Erro: preencha todos os campos e use um preço maior que zero.\n")
+            continue
+
+        print("\nConfira os dados:")
+        print(f"  Título: {title}")
+        print(f"  Autor:  {author}")
+        print(f"  Gênero: {genre}")
+        print(f"  Preço:  R$ {price:.2f}")
+
+        answer = (
+            input("Confirmar? (s = salvar, n = digitar de novo, c = cancelar): ")
+            .strip()
+            .lower()
+        )
+
+        if answer == "s":
+            break
+        if answer == "c":
+            print("Cadastro cancelado.")
+            return
+        print("Vamos de novo.\n")
+
+    book_id = add_book(title, author, price, genre)
+    bookstore_instance.add_to_catalog(Book(title, price, author, genre, book_id))
     print("Livro adicionado ao catálogo com sucesso!")
 
 
@@ -235,7 +282,6 @@ def admin_menu(bookstore_instance):
 
 
 def bookstoreApp():
-    
     livraria = Bookstore("Curadoria Brasileira", "Literatura Brasileira")
     cart = []
     load_catalog(livraria)
@@ -258,5 +304,5 @@ def bookstoreApp():
             print("Opção inválida! Digite 1, 2 ou 3.")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     bookstoreApp()
