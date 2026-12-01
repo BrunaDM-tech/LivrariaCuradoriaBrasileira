@@ -1,4 +1,4 @@
-from abc import ABC, abstractmethod
+from abc import ABC
 
 
 class CatalogItem(ABC):
@@ -6,6 +6,4 @@ class CatalogItem(ABC):
         self._title = title
         self._price = price
 
-    @abstractmethod
-    def apply_discount(self):
-        pass
+   
