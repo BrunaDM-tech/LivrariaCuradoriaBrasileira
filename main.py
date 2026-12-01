@@ -67,3 +67,7 @@ def delete_book_route(book_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="Livro não encontrado")
     remove_book(book_id)
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}

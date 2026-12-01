@@ -1,164 +1,179 @@
-import sqlite3
+import os
+from datetime import date
+from pathlib import Path
 
-DB_NAME = 'bookstore.db'
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, text
 
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
-def count_books_by_category():
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute("""
-        SELECT categoria.titulo, COUNT(*) AS quantidade
-        FROM livros
-        JOIN categoria ON livros.categoria_id = categoria.id
-        GROUP BY categoria.titulo
-    """)
-    result = cursor.fetchall()
-    conn.close()
-    return result
+engine = create_engine(os.environ["DATABASE_URL"])
 
 
 def add_book(title, author, price, genre):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO livros (titulo, autor, preco, genero) VALUES (?, ?, ?, ?)",
-        (title, author, price, genre)
-    )
-    conn.commit()
-    conn.close()
+    with engine.begin() as conn:
+        return conn.execute(
+            text(
+                "INSERT INTO livros (titulo, autor, preco, genero) "
+                "VALUES (:title, :author, :price, :genre) "
+                "RETURNING id"
+            ),
+            {"title": title, "author": author, "price": price, "genre": genre},
+        ).scalar()
+
+
+def add_customer(name, email):
+    with engine.begin() as conn:
+        result = conn.execute(
+            text(
+                "INSERT INTO clientes (nome, email) "
+                "VALUES (:name, :email) "
+                "RETURNING id"
+            ),
+            {"name": name, "email": email},
+        )
+        return result.scalar()
+
+
+def add_order(customer_id, cart):
+    with engine.begin() as conn:
+        order_id = conn.execute(
+            text(
+                "INSERT INTO pedidos (cliente_id, data) "
+                "VALUES (:customer_id, :data) "
+                "RETURNING id"
+            ),
+            {"customer_id": customer_id, "data": date.today().isoformat()},
+        ).scalar()
+
+        for book in cart:
+            conn.execute(
+                text(
+                    "INSERT INTO itens_pedidos "
+                    "(pedido_id, livro_id, quantidade, preco_unitario) "
+                    "VALUES (:order_id, :book_id, 1, :price)"
+                ),
+                {"order_id": order_id, "book_id": book.id, "price": book._price},
+            )
+        return order_id
+
 
 def insert_book(title, author, price, genre):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "INSERT INTO livros (titulo, autor, preco, genero) VALUES (?, ?, ?, ?)",
-        (title, author, price, genre)
-    )
-    conn.commit()
-    book_id = cursor.lastrowid
-    cursor.execute("SELECT * FROM livros WHERE id = ?", (book_id,))
-    book = cursor.fetchone()
-    conn.close()
-    return book
+    with engine.begin() as conn:
+        result = conn.execute(
+            text(
+                "INSERT INTO livros (titulo, autor, preco, genero) "
+                "VALUES (:title, :author, :price, :genre) "
+                "RETURNING *"
+            ),
+            {"title": title, "author": author, "price": price, "genre": genre},
+        )
+        return result.first()
 
-def find_book_by_title(title):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT * FROM livros WHERE titulo LIKE ?",
-        (f"%{title}%",)
-    )
-    result = cursor.fetchall()
-    conn.close()
-    return result
+
+def find_book_by_id(book_id):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT * FROM livros WHERE id = :id"),
+            {"id": book_id},
+        )
+        return result.first()
 
 
 def update_price(book_id, new_price):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE livros SET preco = ? WHERE id = ?",
-        (new_price, book_id)
-    )
-    conn.commit()
-    conn.close()
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE livros SET preco = :new_price WHERE id = :book_id"),
+            {"new_price": new_price, "book_id": book_id},
+        )
+
 
 def list_books():
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM livros")
-    books = cursor.fetchall()
-    conn.close()
-    return books
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT * FROM livros ORDER BY id"))
+        return result.fetchall()
 
 
 def list_books_by_genre(genre):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT * FROM livros WHERE genero = ? COLLATE NOCASE",
-        (genre,)
-    )
-    books = cursor.fetchall()
-    conn.close()
-    return books
+    with engine.connect() as conn:
+        result = conn.execute(
+            text(
+                "SELECT * FROM livros "
+                "WHERE LOWER(genero) = LOWER(:genre) ORDER BY id"
+            ),
+            {"genre": genre},
+        )
+        return result.fetchall()
 
 
 def list_books_by_max_price(max_price):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT * FROM livros WHERE preco <= ?",
-        (max_price,)
-    )
-    books = cursor.fetchall()
-    conn.close()
-    return books
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT * FROM livros WHERE preco <= :max_price ORDER BY id"),
+            {"max_price": max_price},
+        )
+        return result.fetchall()
 
 
 def list_books_by_min_price(min_price):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "SELECT * FROM livros WHERE preco >= ?",
-        (min_price,)
-    )
-    books = cursor.fetchall()
-    conn.close()
-    return books
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT * FROM livros WHERE preco >= :min_price ORDER BY id"),
+            {"min_price": min_price},
+        )
+        return result.fetchall()
 
 
 def search_books(genre=None, min_price=None, max_price=None, title=None):
     query = "SELECT * FROM livros WHERE 1=1"
-    params = []
+    params = {}
 
     if genre is not None:
-        query += " AND genero = ? COLLATE NOCASE"
-        params.append(genre)
+        query += " AND genero ILIKE :genre"
+        params["genre"] = f"%{genre}%"
     if min_price is not None:
-        query += " AND preco >= ?"
-        params.append(min_price)
+        query += " AND preco >= :min_price"
+        params["min_price"] = min_price
     if max_price is not None:
-        query += " AND preco <= ?"
-        params.append(max_price)
+        query += " AND preco <= :max_price"
+        params["max_price"] = max_price
     if title is not None:
-        query += " AND titulo LIKE ?"
-        params.append(f"%{title}%")
+        query += " AND titulo ILIKE :title"
+        params["title"] = f"%{title}%"
 
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(query, params)
-    books = cursor.fetchall()
-    conn.close()
-    return books
+    query += " ORDER BY id"
 
+    with engine.connect() as conn:
+        result = conn.execute(text(query), params)
+        return result.fetchall()
 
-def find_book_by_id(book_id):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute("SELECT * FROM livros WHERE id = ?", (book_id,))
-    book = cursor.fetchone()
-    conn.close()
-    return book
 
 def update_book(book_id, title, author, price, genre):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute(
-        "UPDATE livros SET titulo = ?, autor = ?, preco = ?, genero = ? WHERE id = ?",
-        (title, author, price, genre, book_id)
-    )
-    conn.commit()
-    conn.close()
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "UPDATE livros "
+                "SET titulo = :title, autor = :author, preco = :price, genero = :genre "
+                "WHERE id = :book_id"
+            ),
+            {
+                "title": title,
+                "author": author,
+                "price": price,
+                "genre": genre,
+                "book_id": book_id,
+            },
+        )
     return find_book_by_id(book_id)
 
+
 def remove_book(book_id: int):
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute("DELETE FROM livros WHERE id = ?", (book_id,))
-    conn.commit()
-    conn.close()
-    
+    with engine.begin() as conn:
+        conn.execute(
+            text("DELETE FROM livros WHERE id = :book_id"),
+            {"book_id": book_id},
+        )
+
 
 if __name__ == "__main__":
     for book in list_books():

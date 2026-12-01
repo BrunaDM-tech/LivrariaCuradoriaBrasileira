@@ -1,4 +1,8 @@
-from database import list_books_by_genre, list_books_by_max_price, list_books_by_min_price
+from database import (
+    list_books_by_genre,
+    list_books_by_max_price,
+    list_books_by_min_price,
+)
 from models.catalog.book import Book
 
 
