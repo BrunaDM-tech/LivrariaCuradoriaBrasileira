@@ -1,0 +1,339 @@
+# Livraria Curadoria Brasileira
+
+Livraria de literatura brasileira feita em Python. O projeto tem duas partes que usam o mesmo banco PostgreSQL:
+
+- uma **API REST** (FastAPI) para cadastrar, buscar, editar e remover livros do catálogo, consultar pedidos e ver o ranking dos livros mais vendidos;
+- uma **aplicação de terminal** (`app.py`) com área do cliente (catálogo, filtros, carrinho e compra) e área do administrador (cadastro de livros e previsão de vendas).
+
+O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **PostgreSQL**. A API e o banco rodam com **Docker Compose**, e a API tem **testes automatizados** com pytest.
+
+---
+
+## Funcionalidades
+
+### API REST (`main.py`)
+
+- Listar todos os livros do catálogo.
+- Filtrar livros por **gênero** e por **título** (busca parcial, sem diferenciar maiúsculas de minúsculas).
+- Filtrar por **preço mínimo** e/ou **preço máximo**. Se o mínimo for maior que o máximo, a API responde `400`.
+- Buscar um livro pelo **id**, com resposta `404` quando ele não existe.
+- **Cadastrar** um livro. O Pydantic valida os dados: título, autor e gênero não podem ser vazios e o preço precisa ser maior que zero (senão a resposta é `422`).
+- **Atualizar** todos os dados de um livro.
+- **Remover** um livro. Livros que já foram vendidos não podem ser apagados, para não quebrar o histórico de pedidos (resposta `409`).
+- Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos, clientes, itens e livros).
+- Relatório de **livros mais vendidos**, com quantidade vendida e valor total de cada livro (`JOIN` + `GROUP BY` + `SUM`).
+- Rota de **saúde** (`/health`) para saber se a API está no ar.
+- Documentação interativa gerada pelo FastAPI (Swagger em `/docs` e ReDoc em `/redoc`).
+
+### Aplicação de terminal (`app.py`)
+
+**Área do Cliente**
+
+- Ver o catálogo completo.
+- Filtrar por gênero.
+- Filtrar por preço máximo ou mínimo. Se nada for encontrado, dá para tentar outro valor ou voltar ao menu.
+- Escolher um livro e ver uma **sinopse gerada por IA** (API da Anthropic, modelo Claude Haiku). Se a API falhar, aparece "Sinopse indisponível no momento.".
+- Adicionar livros ao **carrinho** e ver o total.
+- Finalizar a compra: cadastro do cliente (nome e e-mail, com uma checagem simples de `@`), escolha da forma de pagamento (cartão de crédito, PIX ou boleto) e gravação do **cliente, do pedido e dos itens do pedido** no banco. Depois disso o carrinho é esvaziado.
+
+> O pagamento é **simulado**: só mostra a confirmação na tela, sem integração com nenhum meio de pagamento real.
+
+**Área do Administrador** (protegida pela senha `ADMIN_PASSWORD`)
+
+- Ver o catálogo completo.
+- **Previsão de vendas por título** para o próximo mês, com regressão linear (scikit-learn) e um gráfico de barras no terminal. O histórico de vendas usado é **simulado** (gerado a partir do título do livro), não vem de vendas reais.
+- Cadastrar um livro novo, com validação dos campos e uma tela de confirmação antes de salvar.
+
+---
+
+## Tecnologias
+
+- **Python 3.14**
+- **FastAPI** + **Uvicorn**: API REST
+- **Pydantic**: validação dos dados da API
+- **SQLAlchemy** (com SQL escrito à mão via `text()`) + **psycopg 3**: acesso ao banco
+- **PostgreSQL 18**: banco de dados
+- **python-dotenv**: leitura do arquivo `.env`
+- **Anthropic SDK**: geração de sinopses
+- **scikit-learn** + **NumPy**: previsão de vendas
+- **Docker** e **Docker Compose**: containers da API e do banco
+- **pytest**: testes automatizados
+
+As versões exatas estão em [`requirements.txt`](requirements.txt).
+
+---
+
+## Estrutura de pastas
+
+```
+LivrariaCuradoriaBrasileira/
+├── main.py               # API FastAPI (rotas /books, /orders, /reports e /health)
+├── schemas.py            # Modelos Pydantic de livros, pedidos e mais vendidos
+├── database.py           # Conexão com o PostgreSQL e todas as consultas SQL
+├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
+├── write_db.py           # Insere 5 livros iniciais se a tabela estiver vazia
+├── app.py                # Aplicação de terminal (cliente e administrador)
+├── models/
+│   ├── bookstore.py      # Classe Bookstore (catálogo e filtros)
+│   └── catalog/
+│       ├── catalog_item.py  # Classe base abstrata CatalogItem
+│       └── book.py          # Classe Book
+├── ml_forecast/
+│   ├── forecast.py       # Previsão de vendas com regressão linear
+│   └── synopsis.py       # Sinopse gerada com a API da Anthropic
+├── Dockerfile            # Imagem da API
+├── docker-compose.yml    # Serviços api + db (PostgreSQL)
+├── .dockerignore
+├── requirements.txt
+└── tests/
+    ├── test_api.py       # Testes das rotas de livros e /health
+    └── test_pedidos.py   # Testes das rotas de pedidos e mais vendidos
+```
+
+### Banco de dados
+
+`create_db.py` cria quatro tabelas:
+
+| Tabela          | Colunas                                                        |
+|-----------------|----------------------------------------------------------------|
+| `livros`        | `id`, `titulo`, `autor`, `preco`, `genero`                     |
+| `clientes`      | `id`, `nome`, `email`                                          |
+| `pedidos`       | `id`, `cliente_id` → `clientes`, `data`                        |
+| `itens_pedidos` | `id`, `pedido_id` → `pedidos`, `livro_id` → `livros`, `quantidade`, `preco_unitario` |
+
+---
+
+## Variáveis de ambiente
+
+Crie um arquivo `.env` na raiz do projeto (ele está no `.gitignore` e no `.dockerignore`, então não vai para o GitHub nem para dentro da imagem):
+
+```env
+DATABASE_URL=postgresql+psycopg://postgres:SUA_SENHA@localhost:5432/livraria
+POSTGRES_PASSWORD=SUA_SENHA
+ADMIN_PASSWORD=senha_da_area_do_administrador
+ANTHROPIC_API_KEY=sua_chave_da_anthropic
+```
+
+| Variável            | Para que serve                                                         | Quem usa                     |
+|---------------------|------------------------------------------------------------------------|------------------------------|
+| `DATABASE_URL`      | Endereço de conexão com o PostgreSQL                                   | API e app de terminal        |
+| `POSTGRES_PASSWORD` | Senha do usuário `postgres` do container do banco                      | `docker-compose.yml`         |
+| `ADMIN_PASSWORD`    | Senha da Área do Administrador                                         | `app.py`                     |
+| `ANTHROPIC_API_KEY` | Chave da API da Anthropic para gerar as sinopses                       | `app.py` (sinopses)          |
+
+> **Com Docker**, o valor de `DATABASE_URL` do `.env` é substituído pelo que está no `docker-compose.yml`, que aponta para o serviço `db` (`...@db:5432/livraria`). O `localhost` do `.env` vale só para rodar sem Docker.
+
+---
+
+## Como rodar com Docker (recomendado)
+
+O `docker-compose.yml` sobe dois serviços:
+
+- **`db`**: PostgreSQL 18, com o banco `livraria` e um volume (`pgdata`) para os dados não se perderem quando o container para;
+- **`api`**: a API, construída a partir do `Dockerfile` (imagem `python:3.14-slim`), na porta **8000**.
+
+**Pré-requisitos:** Docker Desktop aberto e o arquivo `.env` criado (veja acima).
+
+1. Subir a API e o banco (o `--build` monta a imagem da API):
+
+```powershell
+docker compose up --build -d
+```
+
+2. Na primeira vez, criar as tabelas dentro do container da API:
+
+```powershell
+docker compose exec api python create_db.py
+```
+
+3. (Opcional) Inserir os 5 livros iniciais:
+
+```powershell
+docker compose exec api python write_db.py
+```
+
+4. Conferir se a API está no ar: abra <http://localhost:8000/health> (deve responder `{"status": "ok"}`) e a documentação em <http://localhost:8000/docs>.
+
+Outros comandos úteis:
+
+```powershell
+docker compose logs -f api
+```
+
+```powershell
+docker compose down
+```
+
+> `docker compose down` para os containers e **mantém** os dados do banco no volume `pgdata`. Para apagar os dados também, use `docker compose down -v`.
+
+**Observações**
+
+- A porta do PostgreSQL não é exposta para o computador: só a API (dentro da rede do Compose) acessa o banco.
+- O `depends_on` faz o `db` iniciar antes da `api`, mas não espera o Postgres ficar pronto. Se a primeira requisição falhar logo depois do `up`, espere alguns segundos e tente de novo.
+- O container roda a API. A aplicação de terminal também pode ser usada dentro dele com `docker compose run --rm api python app.py`, já que o `.env` é passado para o container.
+
+---
+
+## Como rodar sem Docker
+
+**Pré-requisitos:** Python 3.14 e um PostgreSQL rodando na sua máquina, com um banco chamado `livraria` (o mesmo endereço configurado em `DATABASE_URL`).
+
+1. Criar e ativar o ambiente virtual:
+
+```powershell
+python -m venv .venv
+```
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+2. Instalar as dependências:
+
+```powershell
+pip install -r requirements.txt
+```
+
+3. Criar as tabelas e (opcionalmente) inserir os livros iniciais:
+
+```powershell
+python create_db.py
+```
+
+```powershell
+python write_db.py
+```
+
+4. Subir a API (o `--reload` reinicia sozinho quando o código muda):
+
+```powershell
+uvicorn main:app --reload
+```
+
+A API fica em <http://localhost:8000> e a documentação em <http://localhost:8000/docs>.
+
+5. Ou rodar a aplicação de terminal:
+
+```powershell
+python app.py
+```
+
+---
+
+## Endpoints da API
+
+Documentação interativa (Swagger): **<http://localhost:8000/docs>** · ReDoc: <http://localhost:8000/redoc>
+
+| Método   | Caminho             | Para que serve                                         | Respostas principais |
+|----------|---------------------|--------------------------------------------------------|----------------------|
+| `GET`    | `/books`            | Lista os livros, com filtros opcionais                 | `200`, `400`         |
+| `GET`    | `/books/{book_id}`  | Busca um livro pelo id                                 | `200`, `404`         |
+| `POST`   | `/books`            | Cadastra um livro                                      | `201`, `422`         |
+| `PUT`    | `/books/{book_id}`  | Atualiza todos os dados de um livro                    | `200`, `404`, `422`  |
+| `DELETE` | `/books/{book_id}`  | Remove um livro (livro já vendido dá `409`)            | `204`, `404`, `409`  |
+| `GET`    | `/orders/{order_id}` | Mostra um pedido com o cliente, os livros e o total   | `200`, `404`         |
+| `GET`    | `/reports/best-sellers` | Ranking dos livros mais vendidos (`?limit=`, de 1 a 50, padrão 5) | `200`, `422` |
+| `GET`    | `/health`           | Verifica se a API está no ar (`{"status": "ok"}`)      | `200`                |
+
+> Os pedidos são criados ao finalizar uma compra na aplicação de terminal (`app.py`). A API só consulta os pedidos; ela não tem rota para criá-los.
+
+**Filtros de `GET /books`** (query string, todos opcionais e combináveis):
+
+| Parâmetro   | Exemplo                       | Comportamento                                   |
+|-------------|-------------------------------|-------------------------------------------------|
+| `genre`     | `/books?genre=romance`        | Gênero contém o texto (ignora maiúsculas)       |
+| `title`     | `/books?title=estrela`        | Título contém o texto (ignora maiúsculas)       |
+| `min_price` | `/books?min_price=30`         | Preço maior ou igual ao valor                   |
+| `max_price` | `/books?max_price=40`         | Preço menor ou igual ao valor                   |
+
+**Corpo de `POST` e `PUT`:**
+
+```json
+{
+  "title": "A Hora da Estrela",
+  "author": "Clarice Lispector",
+  "price": 29.90,
+  "genre": "Literatura Brasileira"
+}
+```
+
+A resposta traz os mesmos campos e o `id` do livro.
+
+**Exemplo de resposta de `GET /orders/1`:**
+
+```json
+{
+  "id": 1,
+  "date": "2026-11-30",
+  "customer_name": "Nome do cliente",
+  "items": [
+    { "book_id": 3, "title": "Grande Sertão: Veredas", "quantity": 1, "unit_price": 49.9 },
+    { "book_id": 4, "title": "Tudo é Rio", "quantity": 1, "unit_price": 34.9 }
+  ],
+  "total": 84.8
+}
+```
+
+**Exemplo de resposta de `GET /reports/best-sellers?limit=2`:**
+
+```json
+[
+  { "book_id": 3, "title": "Grande Sertão: Veredas", "author": "Guimarães Rosa", "quantity_sold": 1, "total_sold": 49.9 },
+  { "book_id": 4, "title": "Tudo é Rio", "author": "Carla Madeira", "quantity_sold": 1, "total_sold": 34.9 }
+]
+```
+
+---
+
+## Testes
+
+Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o `TestClient` do FastAPI, que chama as rotas sem precisar subir o servidor.
+
+**`tests/test_api.py`** (livros e saúde):
+
+| Teste | O que verifica |
+|---|---|
+| `test_health` | `/health` responde `200` e `{"status": "ok"}` |
+| `test_criar_livro_com_titulo_vazio_da_422` | Título vazio é recusado com `422` |
+| `test_criar_livro_com_preco_zero_da_422` | Preço zero é recusado com `422` |
+| `test_preco_minimo_maior_que_maximo_da_400` | `min_price` maior que `max_price` dá `400` |
+| `test_buscar_livro_que_nao_existe_da_404` | Id inexistente dá `404` |
+| `test_ciclo_completo_de_um_livro` | Cria, busca, atualiza e apaga um livro, e confere o `404` no final |
+
+**`tests/test_pedidos.py`** (pedidos e mais vendidos):
+
+| Teste | O que verifica |
+|---|---|
+| `test_buscar_pedido_que_nao_existe_da_404` | Pedido inexistente dá `404` |
+| `test_buscar_pedido_traz_cliente_livros_e_total` | O pedido traz o nome do cliente, os livros e o total certo |
+| `test_apagar_livro_ja_vendido_da_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |
+| `test_mais_vendidos_com_limite_zero_da_422` | `limit=0` é recusado com `422` |
+| `test_mais_vendidos_soma_as_vendas_de_cada_livro` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
+
+Os testes de pedidos usam uma **fixture** (`pedido_de_teste`) que cria 2 livros, 1 cliente e 1 pedido antes do teste e apaga tudo depois.
+
+Os testes rodam em um **banco separado** (`livraria_test`) para não mexer nos dados do banco `livraria`. Todos apagam o que criam, então o banco de testes fica limpo.
+
+**Na primeira vez**, crie o banco de testes e as tabelas (troque `SUA_SENHA` pela senha do seu Postgres):
+
+```powershell
+python -c "from sqlalchemy import create_engine, text; e = create_engine('postgresql+psycopg://postgres:SUA_SENHA@localhost:5432/postgres', isolation_level='AUTOCOMMIT'); e.connect().execute(text('CREATE DATABASE livraria_test'))"
+```
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://postgres:SUA_SENHA@localhost:5432/livraria_test"
+```
+
+```powershell
+python create_db.py
+```
+
+**Para rodar os testes**, com o `.venv` ativado e o `DATABASE_URL` apontando para o `livraria_test` (a variável vale só para o terminal aberto, então repita o `$env:DATABASE_URL = ...` em cada terminal novo):
+
+```powershell
+python -m pytest -v
+```
+
+> O `$env:DATABASE_URL` tem prioridade sobre o `.env`, porque o `load_dotenv` não sobrescreve variáveis que já existem. Use `python -m pytest` em vez de só `pytest`: assim a pasta do projeto entra no caminho do Python e o `from main import app` funciona.
+
+Os testes usam o PostgreSQL da sua máquina, não o do Docker, porque o `docker-compose.yml` não expõe a porta do banco.
