@@ -1,13 +1,12 @@
 name: CI
 
-# Quando rodar: a cada push e a cada pull request para a main.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
-# O workflow só precisa ler o código.
+
 permissions:
   contents: read
 
@@ -16,9 +15,6 @@ jobs:
     name: Testes (pytest)
     runs-on: ubuntu-latest
 
-    # Um PostgreSQL temporário, só para os testes. Ele nasce com o banco
-    # livraria_test e é jogado fora no fim. A senha abaixo não é um segredo:
-    # vale só para este container descartável, que não é acessível de fora.
     services:
       postgres:
         image: postgres:18
@@ -28,14 +24,13 @@ jobs:
           POSTGRES_DB: livraria_test
         ports:
           - 5432:5432
-        # Espera o banco aceitar conexões antes de começar os passos.
+       
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
 
-    # A mesma variável que você usa no PowerShell para rodar os testes.
     env:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/livraria_test
 
