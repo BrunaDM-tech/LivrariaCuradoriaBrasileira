@@ -167,12 +167,69 @@ def update_book(book_id, title, author, price, genre):
     return find_book_by_id(book_id)
 
 
+def book_has_sales(book_id):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("SELECT EXISTS (SELECT 1 FROM itens_pedidos WHERE livro_id = :book_id)"),
+            {"book_id": book_id},
+        )
+        return result.scalar()
+
+
 def remove_book(book_id: int):
     with engine.begin() as conn:
         conn.execute(
             text("DELETE FROM livros WHERE id = :book_id"),
             {"book_id": book_id},
         )
+
+
+def find_order_by_id(order_id):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text(
+                "SELECT pedidos.id, pedidos.data, clientes.nome "
+                "FROM pedidos "
+                "JOIN clientes ON clientes.id = pedidos.cliente_id "
+                "WHERE pedidos.id = :order_id"
+            ),
+            {"order_id": order_id},
+        )
+        return result.first()
+
+
+def list_order_items(order_id):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text(
+                "SELECT livros.id, livros.titulo, itens_pedidos.quantidade, "
+                "itens_pedidos.preco_unitario "
+                "FROM itens_pedidos "
+                "JOIN livros ON livros.id = itens_pedidos.livro_id "
+                "WHERE itens_pedidos.pedido_id = :order_id "
+                "ORDER BY itens_pedidos.id"
+            ),
+            {"order_id": order_id},
+        )
+        return result.fetchall()
+
+
+def list_best_sellers(limit):
+    with engine.connect() as conn:
+        result = conn.execute(
+            text(
+                "SELECT livros.id, livros.titulo, livros.autor, "
+                "SUM(itens_pedidos.quantidade) AS quantidade_vendida, "
+                "SUM(itens_pedidos.quantidade * itens_pedidos.preco_unitario) AS total_vendido "
+                "FROM itens_pedidos "
+                "JOIN livros ON livros.id = itens_pedidos.livro_id "
+                "GROUP BY livros.id, livros.titulo, livros.autor "
+                "ORDER BY quantidade_vendida DESC, total_vendido DESC, livros.id "
+                "LIMIT :limit"
+            ),
+            {"limit": limit},
+        )
+        return result.fetchall()
 
 
 if __name__ == "__main__":
