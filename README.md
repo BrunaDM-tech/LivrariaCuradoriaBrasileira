@@ -87,7 +87,7 @@ LivrariaCuradoriaBrasileira/
 ├── requirements.txt
 └── tests/
     ├── test_api.py       # Testes das rotas de livros e /health
-    └── test_pedidos.py   # Testes das rotas de pedidos e mais vendidos
+    └── test_orders.py    # Testes das rotas de pedidos e mais vendidos
 ```
 
 ### Banco de dados
@@ -294,23 +294,23 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | Teste | O que verifica |
 |---|---|
 | `test_health` | `/health` responde `200` e `{"status": "ok"}` |
-| `test_criar_livro_com_titulo_vazio_da_422` | Título vazio é recusado com `422` |
-| `test_criar_livro_com_preco_zero_da_422` | Preço zero é recusado com `422` |
-| `test_preco_minimo_maior_que_maximo_da_400` | `min_price` maior que `max_price` dá `400` |
-| `test_buscar_livro_que_nao_existe_da_404` | Id inexistente dá `404` |
-| `test_ciclo_completo_de_um_livro` | Cria, busca, atualiza e apaga um livro, e confere o `404` no final |
+| `test_create_book_with_empty_title_returns_422` | Título vazio é recusado com `422` |
+| `test_create_book_with_zero_price_returns_422` | Preço zero é recusado com `422` |
+| `test_min_price_greater_than_max_price_returns_400` | `min_price` maior que `max_price` dá `400` |
+| `test_get_nonexistent_book_returns_404` | Id inexistente dá `404` |
+| `test_book_full_lifecycle` | Cria, busca, atualiza e apaga um livro, e confere o `404` no final |
 
-**`tests/test_pedidos.py`** (pedidos e mais vendidos):
+**`tests/test_orders.py`** (pedidos e mais vendidos):
 
 | Teste | O que verifica |
 |---|---|
-| `test_buscar_pedido_que_nao_existe_da_404` | Pedido inexistente dá `404` |
-| `test_buscar_pedido_traz_cliente_livros_e_total` | O pedido traz o nome do cliente, os livros e o total certo |
-| `test_apagar_livro_ja_vendido_da_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |
-| `test_mais_vendidos_com_limite_zero_da_422` | `limit=0` é recusado com `422` |
-| `test_mais_vendidos_soma_as_vendas_de_cada_livro` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
+| `test_get_nonexistent_order_returns_404` | Pedido inexistente dá `404` |
+| `test_get_order_returns_customer_books_and_total` | O pedido traz o nome do cliente, os livros e o total certo |
+| `test_delete_sold_book_returns_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |
+| `test_best_sellers_with_zero_limit_returns_422` | `limit=0` é recusado com `422` |
+| `test_best_sellers_sums_sales_per_book` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
 
-Os testes de pedidos usam uma **fixture** (`pedido_de_teste`) que cria 2 livros, 1 cliente e 1 pedido antes do teste e apaga tudo depois.
+Os testes de pedidos usam uma **fixture** (`sample_order`) que cria 2 livros, 1 cliente e 1 pedido antes do teste e apaga tudo depois.
 
 Os testes rodam em um **banco separado** (`livraria_test`) para não mexer nos dados do banco `livraria`. Todos apagam o que criam, então o banco de testes fica limpo.
 
