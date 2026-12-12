@@ -85,6 +85,9 @@ LivrariaCuradoriaBrasileira/
 ├── docker-compose.yml    # Serviços api + db (PostgreSQL)
 ├── .dockerignore
 ├── requirements.txt
+├── .github/
+│   └── workflows/
+│       └── ci.yml        # CI: roda os testes a cada push e pull request na main
 └── tests/
     ├── test_api.py       # Testes das rotas de livros e /health
     └── test_orders.py    # Testes das rotas de pedidos e mais vendidos
@@ -337,3 +340,14 @@ python -m pytest -v
 > O `$env:DATABASE_URL` tem prioridade sobre o `.env`, porque o `load_dotenv` não sobrescreve variáveis que já existem. Use `python -m pytest` em vez de só `pytest`: assim a pasta do projeto entra no caminho do Python e o `from main import app` funciona.
 
 Os testes usam o PostgreSQL da sua máquina, não o do Docker, porque o `docker-compose.yml` não expõe a porta do banco.
+
+### Integração contínua (GitHub Actions)
+
+O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda os testes automaticamente a cada **push** e a cada **pull request** para a `main`. Ele:
+
+1. sobe um PostgreSQL 18 como serviço, já com o banco `livraria_test`;
+2. instala o Python 3.14 e as dependências do `requirements.txt`;
+3. cria as tabelas com `python create_db.py`;
+4. roda `python -m pytest -v`.
+
+O resultado aparece na aba **Actions** do repositório e no próprio pull request. Não é preciso configurar nenhum segredo: o banco do CI é descartável e usa uma senha fixa só para os testes.
