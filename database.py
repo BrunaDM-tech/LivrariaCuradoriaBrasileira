@@ -7,7 +7,11 @@ from sqlalchemy import create_engine, text
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
-engine = create_engine(os.environ["DATABASE_URL"])
+database_url = os.environ["DATABASE_URL"]
+if database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+
+engine = create_engine(database_url)
 
 
 def add_book(title, author, price, genre):
