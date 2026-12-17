@@ -1,8 +1,11 @@
 import os
 import secrets
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Security
+from fastapi.responses import FileResponse
 from fastapi.security import APIKeyHeader
+from fastapi.staticfiles import StaticFiles
 
 from database import (
     book_has_sales,
@@ -23,7 +26,10 @@ from schemas import (
     OrderResponse,
 )
 
+SITE_DIR = Path(__file__).resolve().parent / "site"
+
 app = FastAPI(title="Livraria Curadoria Brasileira")
+app.mount("/site", StaticFiles(directory=SITE_DIR), name="site")
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
@@ -44,6 +50,11 @@ def require_admin_key(api_key: str | None = Security(api_key_header)):
 def to_book_response(row: tuple) -> BookResponse:
     book_id, title, author, price, genre = row
     return BookResponse(id=book_id, title=title, author=author, price=price, genre=genre)
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return FileResponse(SITE_DIR / "index.html")
 
 
 @app.get("/books", response_model=list[BookResponse])
