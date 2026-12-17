@@ -72,6 +72,7 @@ LivrariaCuradoriaBrasileira/
 ├── database.py           # Conexão com o PostgreSQL e todas as consultas SQL
 ├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
 ├── write_db.py           # Insere 5 livros iniciais se a tabela estiver vazia
+├── seed_books.py         # Cadastra 20 livros pela API (usa ADMIN_API_KEY)
 ├── app.py                # Aplicação de terminal (cliente e administrador)
 ├── models/
 │   ├── bookstore.py      # Classe Bookstore (catálogo e filtros)
@@ -158,6 +159,13 @@ docker compose exec api python write_db.py
 ```
 
 4. Conferir se a API está no ar: abra <http://localhost:8000/health> (deve responder `{"status": "ok"}`) e a documentação em <http://localhost:8000/docs>.
+
+5. (Opcional) Cadastrar mais 20 livros **pela API**. O script lê a `ADMIN_API_KEY` do `.env` e pula os títulos que já existem, então pode rodar mais de uma vez. Por padrão ele aponta para a API no Render; para usar a local:
+
+```powershell
+$env:API_URL = "http://localhost:8000"
+python seed_books.py
+```
 
 Outros comandos úteis:
 
