@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Livraria Curadoria Brasileira</title>
+  <meta name="description" content="Catálogo de literatura brasileira: romances, contos, poesia e teatro.">
+  <link rel="icon" href="data:,">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Archivo:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/site/style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>Livraria Curadoria Brasileira</h1>
+    <p>Curadoria de literatura para leitores que valorizam nossos autores.</p>
+  </header>
+
+  <main>
+    <form class="filters" id="filters" role="search">
+      <div class="field field-search">
+        <label for="search">Título ou autor</label>
+        <input id="search" type="search" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="genre">Gênero</label>
+        <select id="genre">
+          <option value="">Todos</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="max-price">Preço</label>
+        <select id="max-price">
+          <option value="">Qualquer valor</option>
+          <option value="30">Até R$ 30</option>
+          <option value="40">Até R$ 40</option>
+          <option value="60">Até R$ 60</option>
+        </select>
+      </div>
+    </form>
+
+    <p class="status" id="status" role="status">Carregando os livros...</p>
+    <button class="action" id="action" type="button" hidden></button>
+    <ul class="books" id="books"></ul>
+  </main>
+
+  <footer>
+    <p>Projeto de estudo. Os preços são fictícios. Capas: <a href="https://openlibrary.org">Open Library</a></p>
+    <p>
+      <a href="/docs">Documentação da API</a>
+      <a href="https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira">Código no GitHub</a>
+    </p>
+  </footer>
+
+  <script src="/site/covers.js"></script>
+  <script src="/site/app.js"></script>
+</body>
+</html>

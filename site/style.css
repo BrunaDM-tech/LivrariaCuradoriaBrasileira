@@ -1,0 +1,199 @@
+:root {
+  --ink: #1b1818;
+  --muted: #5d5757;
+  --line: #cfcaca;
+  --page: #ffffff;
+  --pink: #f5a9bc;
+  --yellow: #f7d154;
+  --green: #a3d08f;
+  --blue: #97c5e6;
+  --orange: #f4a565;
+  --lilac: #c6b3e6;
+  --teal: #84d1c5;
+  --kraft: #d6bd94;
+  --coral: #f08d7e;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 400 1rem/1.5 Archivo, system-ui, sans-serif;
+}
+
+.top,
+main,
+footer {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.top {
+  padding-top: 3rem;
+  padding-bottom: 2rem;
+}
+
+h1 {
+  margin: 0;
+  font: 400 clamp(2rem, 6vw, 3.75rem)/1.05 "Alfa Slab One", Georgia, serif;
+  text-wrap: balance;
+}
+
+.top p {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 1rem;
+  padding: 1.25rem 0;
+  border-top: 3px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+
+.field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid #1f6fb2;
+  outline-offset: 2px;
+}
+
+.status {
+  margin: 1.25rem 0;
+  color: var(--muted);
+}
+
+.action {
+  height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 0;
+  background: var(--ink);
+  color: var(--page);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.books {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 2rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cover {
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 2 / 3;
+  padding: 1.5rem 1.25rem;
+  background: var(--paper, var(--yellow));
+  outline: 2px solid var(--ink);
+  outline-offset: -0.625rem;
+  text-align: center;
+}
+
+.cover h2 {
+  margin: auto 0;
+  font: 400 1.375rem/1.15 "Alfa Slab One", Georgia, serif;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.cover p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  object-fit: cover;
+  border: 1px solid var(--line);
+}
+
+.price {
+  margin: 0.625rem 0 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 2rem;
+  margin-top: 4rem;
+  padding-bottom: 2rem;
+  color: var(--muted);
+}
+
+footer p {
+  margin: 0;
+}
+
+footer a {
+  margin-right: 1.25rem;
+  color: var(--ink);
+}
+
+@media (max-width: 40rem) {
+  .top {
+    padding-top: 2rem;
+    padding-bottom: 1.5rem;
+  }
+
+  .filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .field-search {
+    grid-column: 1 / -1;
+  }
+
+  .books {
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem 1rem;
+  }
+
+  .cover {
+    padding: 1.125rem 0.9375rem;
+    outline-offset: -0.5rem;
+  }
+
+  .cover h2 {
+    font-size: 1.0625rem;
+  }
+
+  .cover p {
+    font-size: 0.8125rem;
+  }
+}

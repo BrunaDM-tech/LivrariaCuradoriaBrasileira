@@ -2,27 +2,40 @@
 
 [![CI](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml)
 
-**API no ar:** <https://livrariacuradoriabrasileira.onrender.com/docs>
+**Site no ar:** <https://livrariacuradoriabrasileira.onrender.com>
 
 | Experimente | Link |
 |---|---|
+| Site com o catálogo | [/](https://livrariacuradoriabrasileira.onrender.com/) |
 | Documentação interativa (Swagger) | [/docs](https://livrariacuradoriabrasileira.onrender.com/docs) |
-| Catálogo completo | [/books](https://livrariacuradoriabrasileira.onrender.com/books) |
+| Catálogo completo em JSON | [/books](https://livrariacuradoriabrasileira.onrender.com/books) |
 | Livros de poesia | [/books?genre=poesia](https://livrariacuradoriabrasileira.onrender.com/books?genre=poesia) |
 | Livros de até R$ 35 | [/books?max_price=35](https://livrariacuradoriabrasileira.onrender.com/books?max_price=35) |
 
-> A API está no plano gratuito do Render e "dorme" quando fica sem acessos. A primeira resposta pode levar cerca de 1 minuto; as seguintes são rápidas.
+> O projeto está no plano gratuito do Render e "dorme" quando fica sem acessos. A primeira resposta pode levar cerca de 1 minuto; as seguintes são rápidas.
 
-Livraria de literatura brasileira feita em Python. O projeto tem duas partes que usam o mesmo banco PostgreSQL:
+Livraria de literatura brasileira feita em Python. O projeto tem três partes:
 
+- um **site** (HTML, CSS e JavaScript) com o catálogo, a busca e os filtros, que lê os livros da API;
 - uma **API REST** (FastAPI) para cadastrar, buscar, editar e remover livros do catálogo, consultar pedidos e ver o ranking dos livros mais vendidos;
 - uma **aplicação de terminal** (`app.py`) com área do cliente (catálogo, filtros, carrinho e compra) e área do administrador (cadastro de livros e previsão de vendas).
+
+A API e a aplicação de terminal usam o mesmo banco PostgreSQL.
 
 O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **PostgreSQL**. A API está publicada no **Render**, roda localmente com **Docker Compose** e tem **testes automatizados** com pytest, executados pelo GitHub Actions.
 
 ---
 
 ## Funcionalidades
+
+### Site (`site/`)
+
+- Mostrar o catálogo com a capa e o preço de cada livro.
+- Buscar por **título ou autor**, sem diferenciar maiúsculas nem acentos.
+- Filtrar por **gênero** e por **preço**. Os filtros funcionam juntos.
+- Adaptar a página ao celular.
+
+As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas aos livros pelo título, em [`site/covers.js`](site/covers.js). Se um livro não estiver na lista ou a imagem falhar, aparece uma capa colorida com o autor, o título e o gênero.
 
 ### API REST (`main.py`)
 
@@ -63,7 +76,8 @@ O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **Pos
 ## Tecnologias
 
 - **Python 3.14**
-- **FastAPI** + **Uvicorn**: API REST
+- **FastAPI** + **Uvicorn**: API REST e entrega dos arquivos do site
+- **HTML**, **CSS** e **JavaScript** (sem framework): site com o catálogo
 - **Pydantic**: validação dos dados da API
 - **SQLAlchemy** (com SQL escrito à mão via `text()`) + **psycopg 3**: acesso ao banco
 - **PostgreSQL 18**: banco de dados
@@ -83,7 +97,12 @@ As versões exatas estão em [`requirements.txt`](requirements.txt).
 
 ```
 LivrariaCuradoriaBrasileira/
-├── main.py               # API FastAPI (rotas /books, /orders, /reports e /health)
+├── main.py               # API FastAPI (rotas /books, /orders, /reports e /health) e site
+├── site/
+│   ├── index.html        # Estrutura da página
+│   ├── style.css         # Aparência
+│   ├── covers.js         # Capa de cada livro (número na Open Library)
+│   └── app.js            # Busca os livros na API, filtra e monta a lista
 ├── schemas.py            # Modelos Pydantic de livros, pedidos e mais vendidos
 ├── database.py           # Conexão com o PostgreSQL e todas as consultas SQL
 ├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
@@ -110,7 +129,8 @@ LivrariaCuradoriaBrasileira/
     ├── test_admin_auth.py   # Testes da chave das rotas de admin
     ├── test_api.py          # Testes das rotas de livros e /health
     ├── test_database_url.py # Testes do ajuste da DATABASE_URL
-    └── test_orders.py       # Testes das rotas de pedidos e mais vendidos
+    ├── test_orders.py       # Testes das rotas de pedidos e mais vendidos
+    └── test_site.py         # Testes da página inicial e dos arquivos do site
 ```
 
 ### Banco de dados
@@ -177,7 +197,7 @@ docker compose exec api python create_db.py
 docker compose exec api python write_db.py
 ```
 
-4. Conferir se a API está no ar: abra <http://localhost:8000/health> (deve responder `{"status": "ok"}`) e a documentação em <http://localhost:8000/docs>.
+4. Conferir se a API está no ar: abra <http://localhost:8000/health> (deve responder `{"status": "ok"}`) e a documentação em <http://localhost:8000/docs>. O site fica em <http://localhost:8000>.
 
 5. (Opcional) Cadastrar mais 20 livros **pela API**. O script lê a `ADMIN_API_KEY` do `.env` e pula os títulos que já existem, então pode rodar mais de uma vez. Por padrão ele aponta para a API no Render; para usar a local:
 
@@ -242,7 +262,7 @@ python write_db.py
 uvicorn main:app --reload
 ```
 
-A API fica em <http://localhost:8000> e a documentação em <http://localhost:8000/docs>.
+O site fica em <http://localhost:8000> e a documentação em <http://localhost:8000/docs>.
 
 5. Ou rodar a aplicação de terminal:
 
@@ -394,6 +414,13 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_render_url_gets_psycopg_driver` | `postgresql://` vira `postgresql+psycopg://` |
 | `test_url_with_psycopg_driver_is_unchanged` | URL que já tem o driver não muda |
 | `test_only_the_prefix_is_replaced` | Só o começo da URL é trocado |
+
+**`tests/test_site.py`** (site):
+
+| Teste | O que verifica |
+|---|---|
+| `test_home_returns_the_site` | `/` responde `200` com a página do site |
+| `test_site_files_are_served` | `style.css`, `covers.js` e `app.js` respondem `200` |
 
 Os testes que cadastram, atualizam ou removem livros usam a fixture `admin_client`, que envia uma chave criada só para os testes.
 
