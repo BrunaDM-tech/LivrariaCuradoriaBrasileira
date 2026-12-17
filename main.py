@@ -1,4 +1,8 @@
-from fastapi import FastAPI, HTTPException, Query
+import os
+import secrets
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Security
+from fastapi.security import APIKeyHeader
 
 from database import (
     book_has_sales,
@@ -20,6 +24,21 @@ from schemas import (
 )
 
 app = FastAPI(title="Livraria Curadoria Brasileira")
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+ADMIN_RESPONSES = {
+    401: {"description": "Chave de admin ausente ou inválida"},
+    503: {"description": "Chave de admin não configurada no servidor"},
+}
+
+
+def require_admin_key(api_key: str | None = Security(api_key_header)):
+    expected_key = os.environ.get("ADMIN_API_KEY")
+    if not expected_key:
+        raise HTTPException(status_code=503, detail="Chave de admin não configurada no servidor")
+    if api_key is None or not secrets.compare_digest(api_key.encode(), expected_key.encode()):
+        raise HTTPException(status_code=401, detail="Chave de admin ausente ou inválida")
 
 
 def to_book_response(row: tuple) -> BookResponse:
@@ -50,7 +69,13 @@ def get_book(book_id: int):
         raise HTTPException(status_code=404, detail="Livro não encontrado")
     return to_book_response(row)
 
-@app.post("/books", status_code=201, response_model=BookResponse)
+@app.post(
+    "/books",
+    status_code=201,
+    response_model=BookResponse,
+    dependencies=[Depends(require_admin_key)],
+    responses=ADMIN_RESPONSES,
+)
 def create_book(book: BookCreate):
     title = book.title
     author = book.author
@@ -59,7 +84,12 @@ def create_book(book: BookCreate):
     row = insert_book(title, author, price, genre)
     return to_book_response(row)
 
-@app.put("/books/{book_id}", response_model=BookResponse)
+@app.put(
+    "/books/{book_id}",
+    response_model=BookResponse,
+    dependencies=[Depends(require_admin_key)],
+    responses={404: {"description": "Livro não encontrado"}, **ADMIN_RESPONSES},
+)
 def update_book_route(book_id: int, book: BookCreate):
     row = find_book_by_id(book_id)
     if row is None:
@@ -74,9 +104,11 @@ def update_book_route(book_id: int, book: BookCreate):
 @app.delete(
     "/books/{book_id}",
     status_code=204,
+    dependencies=[Depends(require_admin_key)],
     responses={
         404: {"description": "Livro não encontrado"},
         409: {"description": "Livro já vendido em algum pedido"},
+        **ADMIN_RESPONSES,
     },
 )
 def delete_book_route(book_id: int):
