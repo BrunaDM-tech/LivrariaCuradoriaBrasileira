@@ -10,9 +10,9 @@ client = TestClient(app)
 
 
 @pytest.fixture
-def sample_order():
-    book_a = client.post("/books", json={"title": "Test Book A", "author": "Author A", "price": 20.0, "genre": "Romance"}).json()
-    book_b = client.post("/books", json={"title": "Test Book B", "author": "Author B", "price": 15.0, "genre": "Poetry"}).json()
+def sample_order(admin_client):
+    book_a = admin_client.post("/books", json={"title": "Test Book A", "author": "Author A", "price": 20.0, "genre": "Romance"}).json()
+    book_b = admin_client.post("/books", json={"title": "Test Book B", "author": "Author B", "price": 15.0, "genre": "Poetry"}).json()
 
     customer_id = add_customer("Test Customer", "customer@test.com")
     cart = [
@@ -48,10 +48,10 @@ def test_get_order_returns_customer_books_and_total(sample_order):
     assert order["total"] == expected_total
 
 
-def test_delete_sold_book_returns_409(sample_order):
+def test_delete_sold_book_returns_409(sample_order, admin_client):
     book_id = sample_order["book_a"]["id"]
 
-    response = client.delete(f"/books/{book_id}")
+    response = admin_client.delete(f"/books/{book_id}")
     assert response.status_code == 409
 
     # The book stays in the catalog

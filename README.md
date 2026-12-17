@@ -114,6 +114,7 @@ Crie um arquivo `.env` na raiz do projeto (ele está no `.gitignore` e no `.dock
 DATABASE_URL=postgresql+psycopg://postgres:SUA_SENHA@localhost:5432/livraria
 POSTGRES_PASSWORD=SUA_SENHA
 ADMIN_PASSWORD=senha_da_area_do_administrador
+ADMIN_API_KEY=chave_longa_e_aleatoria
 ANTHROPIC_API_KEY=sua_chave_da_anthropic
 ```
 
@@ -122,6 +123,7 @@ ANTHROPIC_API_KEY=sua_chave_da_anthropic
 | `DATABASE_URL`      | Endereço de conexão com o PostgreSQL                                   | API e app de terminal        |
 | `POSTGRES_PASSWORD` | Senha do usuário `postgres` do container do banco                      | `docker-compose.yml`         |
 | `ADMIN_PASSWORD`    | Senha da Área do Administrador                                         | `app.py`                     |
+| `ADMIN_API_KEY`     | Chave que libera as rotas de admin da API (`POST`, `PUT` e `DELETE` de livros) | API (`main.py`)      |
 | `ANTHROPIC_API_KEY` | Chave da API da Anthropic para gerar as sinopses                       | `app.py` (sinopses)          |
 
 > **Com Docker**, o valor de `DATABASE_URL` do `.env` é substituído pelo que está no `docker-compose.yml`, que aponta para o serviço `db` (`...@db:5432/livraria`). O `localhost` do `.env` vale só para rodar sem Docker.
@@ -231,14 +233,16 @@ Documentação interativa (Swagger): **<http://localhost:8000/docs>** · ReDoc: 
 |----------|---------------------|--------------------------------------------------------|----------------------|
 | `GET`    | `/books`            | Lista os livros, com filtros opcionais                 | `200`, `400`         |
 | `GET`    | `/books/{book_id}`  | Busca um livro pelo id                                 | `200`, `404`         |
-| `POST`   | `/books`            | Cadastra um livro                                      | `201`, `422`         |
-| `PUT`    | `/books/{book_id}`  | Atualiza todos os dados de um livro                    | `200`, `404`, `422`  |
-| `DELETE` | `/books/{book_id}`  | Remove um livro (livro já vendido dá `409`)            | `204`, `404`, `409`  |
+| `POST`   | `/books`            | Cadastra um livro 🔒                                   | `201`, `401`, `422`  |
+| `PUT`    | `/books/{book_id}`  | Atualiza todos os dados de um livro 🔒                 | `200`, `401`, `404`, `422` |
+| `DELETE` | `/books/{book_id}`  | Remove um livro (livro já vendido dá `409`) 🔒         | `204`, `401`, `404`, `409` |
 | `GET`    | `/orders/{order_id}` | Mostra um pedido com o cliente, os livros e o total   | `200`, `404`         |
 | `GET`    | `/reports/best-sellers` | Ranking dos livros mais vendidos (`?limit=`, de 1 a 50, padrão 5) | `200`, `422` |
 | `GET`    | `/health`           | Verifica se a API está no ar (`{"status": "ok"}`)      | `200`                |
 
 > Os pedidos são criados ao finalizar uma compra na aplicação de terminal (`app.py`). A API só consulta os pedidos; ela não tem rota para criá-los.
+
+**🔒 Rotas de admin:** `POST`, `PUT` e `DELETE` de livros exigem o cabeçalho `X-API-Key` com o valor de `ADMIN_API_KEY`. Sem a chave, ou com a chave errada, a resposta é `401`; se o servidor não tiver `ADMIN_API_KEY` configurada, é `503`. As rotas `GET` continuam abertas. No Swagger (`/docs`), clique em **Authorize**, cole a chave e as chamadas passam a enviá-la.
 
 **Filtros de `GET /books`** (query string, todos opcionais e combináveis):
 
