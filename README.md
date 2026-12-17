@@ -1,11 +1,24 @@
 # Livraria Curadoria Brasileira
 
+[![CI](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml)
+
+**API no ar:** <https://livrariacuradoriabrasileira.onrender.com/docs>
+
+| Experimente | Link |
+|---|---|
+| Documentação interativa (Swagger) | [/docs](https://livrariacuradoriabrasileira.onrender.com/docs) |
+| Catálogo completo | [/books](https://livrariacuradoriabrasileira.onrender.com/books) |
+| Livros de poesia | [/books?genre=poesia](https://livrariacuradoriabrasileira.onrender.com/books?genre=poesia) |
+| Livros de até R$ 35 | [/books?max_price=35](https://livrariacuradoriabrasileira.onrender.com/books?max_price=35) |
+
+> A API está no plano gratuito do Render e "dorme" quando fica sem acessos. A primeira resposta pode levar cerca de 1 minuto; as seguintes são rápidas.
+
 Livraria de literatura brasileira feita em Python. O projeto tem duas partes que usam o mesmo banco PostgreSQL:
 
 - uma **API REST** (FastAPI) para cadastrar, buscar, editar e remover livros do catálogo, consultar pedidos e ver o ranking dos livros mais vendidos;
 - uma **aplicação de terminal** (`app.py`) com área do cliente (catálogo, filtros, carrinho e compra) e área do administrador (cadastro de livros e previsão de vendas).
 
-O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **PostgreSQL**. A API e o banco rodam com **Docker Compose**, e a API tem **testes automatizados** com pytest.
+O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **PostgreSQL**. A API está publicada no **Render**, roda localmente com **Docker Compose** e tem **testes automatizados** com pytest, executados pelo GitHub Actions.
 
 ---
 
@@ -20,6 +33,7 @@ O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **Pos
 - **Cadastrar** um livro. O Pydantic valida os dados: título, autor e gênero não podem ser vazios e o preço precisa ser maior que zero (senão a resposta é `422`).
 - **Atualizar** todos os dados de um livro.
 - **Remover** um livro. Livros que já foram vendidos não podem ser apagados, para não quebrar o histórico de pedidos (resposta `409`).
+- **Proteger as rotas de admin** (cadastrar, atualizar e remover) com uma chave enviada no cabeçalho `X-API-Key`. As consultas são públicas.
 - Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos, clientes, itens e livros).
 - Relatório de **livros mais vendidos**, com quantidade vendida e valor total de cada livro (`JOIN` + `GROUP BY` + `SUM`).
 - Rota de **saúde** (`/health`) para saber se a API está no ar.
@@ -58,6 +72,8 @@ O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **Pos
 - **scikit-learn** + **NumPy**: previsão de vendas
 - **Docker** e **Docker Compose**: containers da API e do banco
 - **pytest**: testes automatizados
+- **GitHub Actions**: integração contínua
+- **Render**: hospedagem da API e do banco em produção
 
 As versões exatas estão em [`requirements.txt`](requirements.txt).
 
@@ -90,8 +106,11 @@ LivrariaCuradoriaBrasileira/
 │   └── workflows/
 │       └── ci.yml        # CI: roda os testes a cada push e pull request na main
 └── tests/
-    ├── test_api.py       # Testes das rotas de livros e /health
-    └── test_orders.py    # Testes das rotas de pedidos e mais vendidos
+    ├── conftest.py          # Chave de teste e fixture admin_client
+    ├── test_admin_auth.py   # Testes da chave das rotas de admin
+    ├── test_api.py          # Testes das rotas de livros e /health
+    ├── test_database_url.py # Testes do ajuste da DATABASE_URL
+    └── test_orders.py       # Testes das rotas de pedidos e mais vendidos
 ```
 
 ### Banco de dados
@@ -233,9 +252,41 @@ python app.py
 
 ---
 
+## Deploy (Render)
+
+A API roda como um **Web Service** do Render, construído a partir do mesmo [`Dockerfile`](Dockerfile) usado localmente, e o banco é um **Render Postgres**. O `docker-compose.yml` é só para uso local.
+
+```
+merge na main → CI (GitHub Actions) → build da imagem no Render → API no ar
+```
+
+| Configuração do Web Service | Valor |
+|---|---|
+| Branch | `main` |
+| Health Check Path | `/health` |
+| Auto-Deploy | After CI Checks Pass |
+| `DATABASE_URL` | Internal Database URL do Render Postgres |
+| `ADMIN_API_KEY` | chave das rotas de admin |
+
+- **Porta:** o Render define a variável `PORT`, e o container usa esse valor. Sem ela, usa a 8000.
+- **URL do banco:** o Render entrega a URL com `postgresql://`, e o `database.py` troca o prefixo para `postgresql+psycopg://`.
+- **Tabelas:** o banco novo começa vazio. Para criar as tabelas, rode uma vez, da sua máquina, com a **External Database URL**:
+
+```powershell
+$env:DATABASE_URL = "EXTERNAL_DATABASE_URL"
+python create_db.py
+Remove-Item Env:DATABASE_URL
+```
+
+> Não pule o `Remove-Item`: enquanto a variável existir, os testes rodariam no banco de produção.
+
+---
+
 ## Endpoints da API
 
-Documentação interativa (Swagger): **<http://localhost:8000/docs>** · ReDoc: <http://localhost:8000/redoc>
+Documentação interativa (Swagger): **<https://livrariacuradoriabrasileira.onrender.com/docs>** · ReDoc: <https://livrariacuradoriabrasileira.onrender.com/redoc>
+
+Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/redoc>.
 
 | Método   | Caminho             | Para que serve                                         | Respostas principais |
 |----------|---------------------|--------------------------------------------------------|----------------------|
@@ -325,6 +376,27 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_best_sellers_with_zero_limit_returns_422` | `limit=0` é recusado com `422` |
 | `test_best_sellers_sums_sales_per_book` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
 
+**`tests/test_admin_auth.py`** (chave das rotas de admin):
+
+| Teste | O que verifica |
+|---|---|
+| `test_create_book_without_key_returns_401` | Cadastrar sem chave dá `401` |
+| `test_create_book_with_wrong_key_returns_401` | Cadastrar com a chave errada dá `401` |
+| `test_update_book_without_key_returns_401` | Atualizar sem chave dá `401` |
+| `test_delete_book_without_key_returns_401` | Remover sem chave dá `401` |
+| `test_list_books_does_not_need_key` | Listar os livros não exige chave |
+| `test_admin_route_returns_503_when_server_has_no_key` | Servidor sem `ADMIN_API_KEY` dá `503` |
+
+**`tests/test_database_url.py`** (URL do banco):
+
+| Teste | O que verifica |
+|---|---|
+| `test_render_url_gets_psycopg_driver` | `postgresql://` vira `postgresql+psycopg://` |
+| `test_url_with_psycopg_driver_is_unchanged` | URL que já tem o driver não muda |
+| `test_only_the_prefix_is_replaced` | Só o começo da URL é trocado |
+
+Os testes que cadastram, atualizam ou removem livros usam a fixture `admin_client`, que envia uma chave criada só para os testes.
+
 Os testes de pedidos usam uma **fixture** (`sample_order`) que cria 2 livros, 1 cliente e 1 pedido antes do teste e apaga tudo depois.
 
 Os testes rodam em um **banco separado** (`livraria_test`) para não mexer nos dados do banco `livraria`. Todos apagam o que criam, então o banco de testes fica limpo.
@@ -362,4 +434,4 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda os testes
 3. cria as tabelas com `python create_db.py`;
 4. roda `python -m pytest -v`.
 
-O resultado aparece na aba **Actions** do repositório e no próprio pull request. Não é preciso configurar nenhum segredo: o banco do CI é descartável e usa uma senha fixa só para os testes.
+O resultado aparece na aba **Actions** do repositório e no próprio pull request. A `main` é protegida: o merge só é liberado quando os testes passam. Não é preciso configurar nenhum segredo: o banco do CI é descartável e usa uma senha fixa só para os testes.
