@@ -26,8 +26,8 @@ function createElement(tag, className, text) {
   return element;
 }
 
-function createBookItem(book) {
-  const item = createElement("li");
+// Colored cover, used when the book has no photo or the photo fails to load
+function createPaperCover(book) {
   const cover = createElement("article", "cover");
   const paper = PAPERS[genres.indexOf(book.genre) % PAPERS.length];
   cover.style.setProperty("--paper", `var(--${paper})`);
@@ -36,7 +36,24 @@ function createBookItem(book) {
     createElement("h2", "", book.title),
     createElement("p", "", book.genre),
   );
-  item.append(cover, createElement("p", "price", currency.format(book.price)));
+  return cover;
+}
+
+function createCover(book) {
+  const coverId = COVERS[book.title];
+  if (!coverId) return createPaperCover(book);
+
+  const image = createElement("img", "photo");
+  image.alt = `${book.title}, de ${book.author}`;
+  image.loading = "lazy";
+  image.onerror = () => image.replaceWith(createPaperCover(book));
+  image.src = `https://covers.openlibrary.org/b/id/${coverId}-L.jpg`;
+  return image;
+}
+
+function createBookItem(book) {
+  const item = createElement("li");
+  item.append(createCover(book), createElement("p", "price", currency.format(book.price)));
   return item;
 }
 
