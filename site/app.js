@@ -54,7 +54,12 @@ function createCover(book) {
 
 function createBookItem(book) {
   const item = createElement("li");
-  item.append(createCover(book), createElement("p", "price", currency.format(book.price)));
+  const button = createElement("button", "book-button");
+  button.type = "button";
+  button.setAttribute("aria-label", `${book.title}, de ${book.author}, ${currency.format(book.price)}`);
+  button.append(createCover(book), createElement("p", "price", currency.format(book.price)));
+  button.onclick = () => openBook(book);
+  item.append(button);
   return item;
 }
 

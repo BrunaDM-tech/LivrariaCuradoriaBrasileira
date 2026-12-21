@@ -8,14 +8,17 @@
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Archivo:wght@400;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,800&family=Archivo:wght@400;600&display=swap">
   <link rel="stylesheet" href="/site/style.css">
 </head>
 <body>
   <header class="top">
     <div class="top-row">
       <h1>Livraria Curadoria Brasileira</h1>
-      <a class="admin-link" id="admin-link" href="#admin">Área do Admin</a>
+      <div class="top-actions" id="top-actions">
+        <button class="cart-link" id="cart-link" type="button">Carrinho (<span id="cart-count">0</span>)</button>
+        <a class="admin-link" href="#admin">Área do Admin</a>
+      </div>
     </div>
     <p>Curadoria de literatura para leitores que valorizam nossos autores.</p>
   </header>
@@ -161,6 +164,80 @@
     </section>
   </main>
 
+  <dialog class="modal" id="book-dialog" aria-labelledby="book-dialog-title">
+    <button class="close" type="button" data-close aria-label="Fechar">×</button>
+    <div class="book-detail">
+      <div class="book-detail-cover" id="book-dialog-cover"></div>
+      <div>
+        <h2 id="book-dialog-title"></h2>
+        <p class="hint" id="book-dialog-meta"></p>
+        <p class="price" id="book-dialog-price"></p>
+        <h3>Sinopse</h3>
+        <p class="synopsis" id="book-dialog-synopsis"></p>
+      </div>
+    </div>
+    <div class="buttons" id="book-dialog-actions">
+      <button class="action" id="add-to-cart" type="button">Adicionar ao carrinho</button>
+      <button class="link-button" type="button" data-close>Voltar ao catálogo</button>
+    </div>
+    <div id="book-dialog-added" hidden>
+      <p class="notice" id="book-dialog-added-text"></p>
+      <div class="buttons">
+        <button class="action" id="go-to-cart" type="button">Ver carrinho e finalizar compra</button>
+        <button class="link-button" type="button" data-close>Continuar escolhendo livros</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="modal" id="cart-dialog" aria-labelledby="cart-dialog-title">
+    <button class="close" type="button" data-close aria-label="Fechar">×</button>
+
+    <section id="cart-view">
+      <h2 id="cart-dialog-title">Seu carrinho</h2>
+      <p class="hint" id="cart-empty">Seu carrinho está vazio.</p>
+      <ul class="cart-items" id="cart-items"></ul>
+      <p class="cart-total" id="cart-total"></p>
+      <div class="buttons" id="cart-actions">
+        <button class="action" id="start-checkout" type="button">Finalizar compra</button>
+        <button class="link-button" type="button" data-close>Continuar escolhendo livros</button>
+      </div>
+    </section>
+
+    <form id="checkout-form" class="stack" hidden>
+      <h2>Finalizar compra</h2>
+      <p class="hint">Total a pagar: <strong id="checkout-total"></strong></p>
+      <div class="field">
+        <label for="customer-name">Nome</label>
+        <input id="customer-name" autocomplete="name" required>
+      </div>
+      <div class="field">
+        <label for="customer-email">E-mail</label>
+        <input id="customer-email" type="email" autocomplete="email" required>
+      </div>
+      <fieldset class="payment">
+        <legend>Forma de pagamento</legend>
+        <label><input type="radio" name="payment" value="Cartão de crédito" required> Cartão de crédito</label>
+        <label><input type="radio" name="payment" value="PIX"> PIX</label>
+        <label><input type="radio" name="payment" value="Boleto"> Boleto</label>
+      </fieldset>
+      <p class="hint">Pagamento simulado: nenhum valor é cobrado.</p>
+      <p class="error" id="checkout-error" role="alert" hidden></p>
+      <div class="buttons">
+        <button class="action" id="confirm-order" type="submit">Confirmar pagamento</button>
+        <button class="link-button" id="back-to-cart" type="button">Voltar ao carrinho</button>
+      </div>
+    </form>
+
+    <section id="order-done" hidden>
+      <h2>Pagamento confirmado!</h2>
+      <p id="order-done-text"></p>
+      <p>Obrigada pela compra na Curadoria Brasileira!</p>
+      <div class="buttons">
+        <button class="action" type="button" data-close>Voltar ao catálogo</button>
+      </div>
+    </section>
+  </dialog>
+
   <footer>
     <p>Projeto de estudo. Os preços são fictícios. Capas: <a href="https://openlibrary.org">Open Library</a></p>
     <p>
@@ -171,6 +248,7 @@
 
   <script src="/site/covers.js"></script>
   <script src="/site/app.js"></script>
+  <script src="/site/shop.js"></script>
   <script src="/site/admin.js"></script>
 </body>
 </html>
