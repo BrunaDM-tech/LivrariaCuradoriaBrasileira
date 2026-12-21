@@ -13,11 +13,14 @@
 </head>
 <body>
   <header class="top">
-    <h1>Livraria Curadoria Brasileira</h1>
+    <div class="top-row">
+      <h1>Livraria Curadoria Brasileira</h1>
+      <a class="admin-link" id="admin-link" href="#admin">Área do Admin</a>
+    </div>
     <p>Curadoria de literatura para leitores que valorizam nossos autores.</p>
   </header>
 
-  <main>
+  <main id="store">
     <form class="filters" id="filters" role="search">
       <div class="field field-search">
         <label for="search">Título ou autor</label>
@@ -30,19 +33,132 @@
         </select>
       </div>
       <div class="field">
-        <label for="max-price">Preço</label>
-        <select id="max-price">
-          <option value="">Qualquer valor</option>
-          <option value="30">Até R$ 30</option>
-          <option value="40">Até R$ 40</option>
-          <option value="60">Até R$ 60</option>
-        </select>
+        <label for="min-price">Preço mínimo (R$)</label>
+        <input id="min-price" type="number" inputmode="decimal" min="0" step="1" placeholder="Qualquer">
+      </div>
+      <div class="field">
+        <label for="max-price">Preço máximo (R$)</label>
+        <input id="max-price" type="number" inputmode="decimal" min="0" step="1" placeholder="Qualquer">
       </div>
     </form>
 
     <p class="status" id="status" role="status">Carregando os livros...</p>
     <button class="action" id="action" type="button" hidden></button>
     <ul class="books" id="books"></ul>
+  </main>
+
+  <main id="admin" hidden>
+    <a class="back" href="#">← Voltar à loja</a>
+
+    <section class="admin-login" id="admin-login">
+      <h2>Área do Administrador</h2>
+      <p class="hint">Acesso restrito. Digite a chave de admin para continuar.</p>
+      <form id="login-form" class="stack">
+        <div class="field">
+          <label for="admin-key">Chave de admin</label>
+          <input id="admin-key" type="password" autocomplete="current-password" required>
+        </div>
+        <p class="error" id="login-error" role="alert" hidden></p>
+        <button class="action" type="submit">Entrar</button>
+      </form>
+    </section>
+
+    <section id="admin-panel" hidden>
+      <div class="admin-head">
+        <h2>Área do Administrador</h2>
+        <button class="link-button" id="logout" type="button">Sair</button>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="catalog" aria-selected="true">Catálogo</button>
+        <button type="button" role="tab" data-tab="new-book" aria-selected="false">Cadastrar livro</button>
+        <button type="button" role="tab" data-tab="forecast" aria-selected="false">Previsão de vendas</button>
+        <button type="button" role="tab" data-tab="best-sellers" aria-selected="false">Mais vendidos</button>
+        <button type="button" role="tab" data-tab="order" aria-selected="false">Consultar pedido</button>
+      </nav>
+
+      <p class="notice" id="admin-notice" role="status" hidden></p>
+
+      <section class="tab" id="tab-catalog">
+        <p class="hint" id="catalog-count"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Id</th><th>Título</th><th>Autor</th><th>Gênero</th><th class="num">Preço</th><th></th></tr>
+            </thead>
+            <tbody id="catalog-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-new-book" hidden>
+        <form id="book-form" class="stack">
+          <h3 id="book-form-title">Cadastrar livro</h3>
+          <div class="field">
+            <label for="book-title">Título</label>
+            <input id="book-title" required>
+          </div>
+          <div class="field">
+            <label for="book-author">Autor</label>
+            <input id="book-author" required>
+          </div>
+          <div class="field">
+            <label for="book-genre">Gênero</label>
+            <input id="book-genre" list="genre-options" required>
+            <datalist id="genre-options"></datalist>
+          </div>
+          <div class="field">
+            <label for="book-price">Preço (R$)</label>
+            <input id="book-price" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+          </div>
+          <p class="error" id="book-error" role="alert" hidden></p>
+          <div class="buttons">
+            <button class="action" type="submit">Continuar</button>
+            <button class="link-button" id="cancel-edit" type="button" hidden>Cancelar edição</button>
+          </div>
+        </form>
+
+        <div class="confirm" id="book-confirm" hidden>
+          <h3>Confira os dados</h3>
+          <dl id="book-summary"></dl>
+          <div class="buttons">
+            <button class="action" id="confirm-save" type="button">Salvar</button>
+            <button class="link-button" id="confirm-fix" type="button">Corrigir</button>
+            <button class="link-button" id="confirm-cancel" type="button">Cancelar</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-forecast" hidden>
+        <h3>Previsão de vendas — próximo mês</h3>
+        <p class="hint">Regressão linear sobre um histórico de 6 meses <strong>simulado</strong> (o mesmo da aplicação de terminal).</p>
+        <ol class="bars" id="forecast-bars"></ol>
+      </section>
+
+      <section class="tab" id="tab-best-sellers" hidden>
+        <h3>Mais vendidos</h3>
+        <p class="hint">Vendas reais, somadas a partir dos pedidos.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>#</th><th>Título</th><th>Autor</th><th class="num">Unidades</th><th class="num">Total vendido</th></tr>
+            </thead>
+            <tbody id="best-seller-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-order" hidden>
+        <form id="order-form" class="inline-form">
+          <div class="field">
+            <label for="order-id">Número do pedido</label>
+            <input id="order-id" type="number" inputmode="numeric" min="1" required>
+          </div>
+          <button class="action" type="submit">Buscar</button>
+        </form>
+        <div id="order-result"></div>
+      </section>
+    </section>
   </main>
 
   <footer>
@@ -55,5 +171,6 @@
 
   <script src="/site/covers.js"></script>
   <script src="/site/app.js"></script>
+  <script src="/site/admin.js"></script>
 </body>
 </html>
