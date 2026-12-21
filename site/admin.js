@@ -321,7 +321,7 @@ async function loadForecast() {
 
 async function loadBestSellers() {
   const rows = document.querySelector("#best-seller-rows");
-  const response = await fetch("/reports/best-sellers?limit=50");
+  const response = await adminFetch("/reports/best-sellers?limit=50");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const ranking = await response.json();
 
@@ -353,7 +353,15 @@ document.querySelector("#order-form").addEventListener("submit", async (event) =
   event.preventDefault();
   const result = document.querySelector("#order-result");
   const orderId = document.querySelector("#order-id").value;
-  const response = await fetch(`/orders/${orderId}`);
+  let response;
+  try {
+    response = await adminFetch(`/orders/${orderId}`);
+  } catch (error) {
+    if (!(error instanceof AuthError)) {
+      result.replaceChildren(createElement("p", "error", "Não foi possível buscar o pedido. Tente de novo."));
+    }
+    return;
+  }
 
   if (response.status === 404) {
     result.replaceChildren(createElement("p", "error", `Pedido ${orderId} não encontrado.`));

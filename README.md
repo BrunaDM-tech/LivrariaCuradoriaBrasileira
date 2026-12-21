@@ -32,7 +32,15 @@ O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **Pos
 
 - Mostrar o catálogo com a capa e o preço de cada livro.
 - Buscar por **título ou autor**, sem diferenciar maiúsculas nem acentos.
-- Filtrar por **gênero** e por **preço**. Os filtros funcionam juntos.
+- Filtrar por **gênero**, **preço mínimo** e **preço máximo**. Os filtros funcionam juntos, e um campo vazio quer dizer "sem limite".
+- **Área do Admin** (link 🔒 no topo, endereço `/#admin`), protegida pela `ADMIN_API_KEY`:
+  - **Catálogo** com **editar** e **remover** livro (livro já vendido não pode ser removido);
+  - **Cadastrar livro**, com a tela "Confira os dados" antes de salvar;
+  - **Previsão de vendas** em gráfico de barras (histórico simulado);
+  - **Mais vendidos** (vendas reais);
+  - **Consultar pedido** pelo número.
+
+  A chave fica guardada só até fechar a aba (`sessionStorage`) e é enviada no cabeçalho `X-API-Key`.
 - Adaptar a página ao celular.
 
 As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas aos livros pelo título, em [`site/covers.js`](site/covers.js). Se um livro não estiver na lista ou a imagem falhar, aparece uma capa colorida com o autor, o título e o gênero.
@@ -46,7 +54,7 @@ As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas ao
 - **Cadastrar** um livro. O Pydantic valida os dados: título, autor e gênero não podem ser vazios e o preço precisa ser maior que zero (senão a resposta é `422`).
 - **Atualizar** todos os dados de um livro.
 - **Remover** um livro. Livros que já foram vendidos não podem ser apagados, para não quebrar o histórico de pedidos (resposta `409`).
-- **Proteger as rotas de admin** (cadastrar, atualizar, remover e previsão de vendas) com uma chave enviada no cabeçalho `X-API-Key`. As consultas são públicas.
+- **Proteger as rotas de admin** (cadastrar, atualizar, remover, consultar pedido, mais vendidos e previsão de vendas) com uma chave enviada no cabeçalho `X-API-Key`. O catálogo e a criação de pedidos continuam públicos.
 - Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos, clientes, itens e livros).
 - **Criar um pedido** (finalizar a compra): cadastra o cliente e grava o pedido com os itens. O preço de cada livro vem do banco, nunca do pedido enviado.
 - Relatório de **livros mais vendidos**, com quantidade vendida e valor total de cada livro (`JOIN` + `GROUP BY` + `SUM`).
@@ -105,7 +113,8 @@ LivrariaCuradoriaBrasileira/
 │   ├── index.html        # Estrutura da página
 │   ├── style.css         # Aparência
 │   ├── covers.js         # Capa de cada livro (número na Open Library)
-│   └── app.js            # Busca os livros na API, filtra e monta a lista
+│   ├── app.js            # Busca os livros na API, filtra e monta a lista
+│   └── admin.js          # Área do Admin (login, catálogo, cadastro, relatórios)
 ├── schemas.py            # Modelos Pydantic de livros, pedidos, relatórios e sinopse
 ├── database.py           # Conexão com o PostgreSQL e todas as consultas SQL
 ├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
@@ -322,9 +331,9 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 | `POST`   | `/books`            | Cadastra um livro 🔒                                   | `201`, `401`, `422`  |
 | `PUT`    | `/books/{book_id}`  | Atualiza todos os dados de um livro 🔒                 | `200`, `401`, `404`, `422` |
 | `DELETE` | `/books/{book_id}`  | Remove um livro (livro já vendido dá `409`) 🔒         | `204`, `401`, `404`, `409` |
-| `GET`    | `/orders/{order_id}` | Mostra um pedido com o cliente, os livros e o total   | `200`, `404`         |
+| `GET`    | `/orders/{order_id}` | Mostra um pedido com o cliente, os livros e o total 🔒 | `200`, `401`, `404` |
 | `POST`   | `/orders`           | Cria um pedido (finaliza a compra)                     | `201`, `404`, `422`  |
-| `GET`    | `/reports/best-sellers` | Ranking dos livros mais vendidos (`?limit=`, de 1 a 50, padrão 5) | `200`, `422` |
+| `GET`    | `/reports/best-sellers` | Ranking dos livros mais vendidos (`?limit=`, de 1 a 50, padrão 5) 🔒 | `200`, `401`, `422` |
 | `GET`    | `/reports/sales-forecast` | Previsão de vendas do próximo mês, da maior para a menor 🔒 | `200`, `401` |
 | `GET`    | `/health`           | Verifica se a API está no ar (`{"status": "ok"}`)      | `200`                |
 
@@ -332,7 +341,7 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 >
 > A sinopse precisa da variável `ANTHROPIC_API_KEY` no servidor. Sem ela, a rota responde `"Sinopse indisponível no momento."`.
 
-**🔒 Rotas de admin:** `POST`, `PUT` e `DELETE` de livros e a previsão de vendas exigem o cabeçalho `X-API-Key` com o valor de `ADMIN_API_KEY`. Sem a chave, ou com a chave errada, a resposta é `401`; se o servidor não tiver `ADMIN_API_KEY` configurada, é `503`. As rotas `GET` continuam abertas. No Swagger (`/docs`), clique em **Authorize**, cole a chave e as chamadas passam a enviá-la.
+**🔒 Rotas de admin:** `POST`, `PUT` e `DELETE` de livros, a consulta de pedido, os mais vendidos e a previsão de vendas exigem o cabeçalho `X-API-Key` com o valor de `ADMIN_API_KEY`. Sem a chave, ou com a chave errada, a resposta é `401`; se o servidor não tiver `ADMIN_API_KEY` configurada, é `503`. As rotas que mostram dados de clientes ou de vendas ficam protegidas; o catálogo (`GET /books`) e a criação de pedidos (`POST /orders`) continuam abertos. No Swagger (`/docs`), clique em **Authorize**, cole a chave e as chamadas passam a enviá-la.
 
 **Filtros de `GET /books`** (query string, todos opcionais e combináveis):
 
@@ -435,6 +444,8 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_delete_sold_book_returns_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |
 | `test_best_sellers_with_zero_limit_returns_422` | `limit=0` é recusado com `422` |
 | `test_best_sellers_sums_sales_per_book` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
+| `test_get_order_without_key_returns_401` | Consultar pedido sem a chave de admin dá `401` |
+| `test_best_sellers_without_key_returns_401` | Ver os mais vendidos sem a chave de admin dá `401` |
 
 **`tests/test_checkout.py`** (criar pedidos):
 
