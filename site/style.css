@@ -488,8 +488,8 @@ th {
 .cart-link {
   padding: 0.5rem 0.875rem;
   border: 2px solid var(--ink);
-  background: var(--ink);
-  color: var(--page);
+  background: none;
+  color: var(--ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -497,6 +497,11 @@ th {
 
 .cart-link::before {
   content: "🛒 ";
+}
+
+.cart-link:hover {
+  background: var(--ink);
+  color: var(--page);
 }
 
 .book-button {
