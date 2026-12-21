@@ -33,6 +33,9 @@ O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **Pos
 - Mostrar o catálogo com a capa e o preço de cada livro.
 - Buscar por **título ou autor**, sem diferenciar maiúsculas nem acentos.
 - Filtrar por **gênero**, **preço mínimo** e **preço máximo**. Os filtros funcionam juntos, e um campo vazio quer dizer "sem limite".
+- Tocar num livro abre os **detalhes**: autor, gênero, preço e a **sinopse por IA** (sem `ANTHROPIC_API_KEY` no servidor, aparece "Sinopse indisponível no momento.").
+- **Carrinho** (botão 🛒 no topo): adicionar livros, mudar a quantidade e ver o total. Ele fica guardado no navegador (`localStorage`), então não some ao recarregar a página.
+- **Finalizar compra**: nome, e-mail e forma de pagamento (cartão de crédito, PIX ou boleto). O pedido é gravado pela rota `POST /orders` e o número aparece na confirmação. O pagamento é **simulado**.
 - **Área do Admin** (link 🔒 no topo, endereço `/#admin`), protegida pela `ADMIN_API_KEY`:
   - **Catálogo** com **editar** e **remover** livro (livro já vendido não pode ser removido);
   - **Cadastrar livro**, com a tela "Confira os dados" antes de salvar;
@@ -114,6 +117,7 @@ LivrariaCuradoriaBrasileira/
 │   ├── style.css         # Aparência
 │   ├── covers.js         # Capa de cada livro (número na Open Library)
 │   ├── app.js            # Busca os livros na API, filtra e monta a lista
+│   ├── shop.js           # Detalhes do livro, sinopse, carrinho e finalizar compra
 │   └── admin.js          # Área do Admin (login, catálogo, cadastro, relatórios)
 ├── schemas.py            # Modelos Pydantic de livros, pedidos, relatórios e sinopse
 ├── database.py           # Conexão com o PostgreSQL e todas as consultas SQL

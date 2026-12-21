@@ -5,7 +5,7 @@ const KEY_STORAGE = "adminKey";
 
 const storeView = document.querySelector("#store");
 const adminView = document.querySelector("#admin");
-const adminLink = document.querySelector("#admin-link");
+const topActions = document.querySelector("#top-actions");
 const loginSection = document.querySelector("#admin-login");
 const loginForm = document.querySelector("#login-form");
 const keyInput = document.querySelector("#admin-key");
@@ -69,7 +69,7 @@ function route() {
   const inAdmin = location.hash === "#admin";
   storeView.hidden = inAdmin;
   adminView.hidden = !inAdmin;
-  adminLink.hidden = inAdmin;
+  topActions.hidden = inAdmin;
   if (!inAdmin) return;
 
   if (sessionStorage.getItem(KEY_STORAGE)) {

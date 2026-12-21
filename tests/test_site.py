@@ -13,7 +13,7 @@ def test_home_returns_the_site():
     assert "Livraria Curadoria Brasileira" in response.text
 
 
-@pytest.mark.parametrize("path", ["/site/style.css", "/site/covers.js", "/site/app.js", "/site/admin.js"])
+@pytest.mark.parametrize("path", ["/site/style.css", "/site/covers.js", "/site/app.js", "/site/admin.js", "/site/shop.js"])
 def test_site_files_are_served(path):
     response = client.get(path)
     assert response.status_code == 200
