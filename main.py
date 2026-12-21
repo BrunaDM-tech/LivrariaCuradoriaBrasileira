@@ -163,7 +163,12 @@ def build_order_response(order_id: int) -> OrderResponse | None:
     )
 
 
-@app.get("/orders/{order_id}", response_model=OrderResponse, responses={404: {"description": "Pedido não encontrado"}})
+@app.get(
+    "/orders/{order_id}",
+    response_model=OrderResponse,
+    dependencies=[Depends(require_admin_key)],
+    responses={404: {"description": "Pedido não encontrado"}, **ADMIN_RESPONSES},
+)
 def get_order(order_id: int):
     order = build_order_response(order_id)
     if order is None:
@@ -216,7 +221,12 @@ def get_synopsis(book_id: int):
     return SynopsisResponse(book_id=book_id, synopsis=synopsis_cache[book_id])
 
 
-@app.get("/reports/best-sellers", response_model=list[BestSellerResponse])
+@app.get(
+    "/reports/best-sellers",
+    response_model=list[BestSellerResponse],
+    dependencies=[Depends(require_admin_key)],
+    responses=ADMIN_RESPONSES,
+)
 def get_best_sellers(limit: int = Query(default=5, ge=1, le=50)):
     rows = list_best_sellers(limit)
     return [

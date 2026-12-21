@@ -30,7 +30,7 @@ def order_body(items, name="Maria", email="maria@test.com"):
     return {"customer_name": name, "customer_email": email, "items": items}
 
 
-def test_create_order_saves_items_and_total(books):
+def test_create_order_saves_items_and_total(books, admin_client):
     items = [
         {"book_id": books["book_a"]["id"], "quantity": 2},
         {"book_id": books["book_b"]["id"]},
@@ -45,7 +45,7 @@ def test_create_order_saves_items_and_total(books):
     assert order["total"] == 20.0 + 20.0 + 15.5
 
     # The order can be read back with GET /orders/{id}
-    assert client.get(f"/orders/{order['id']}").json() == order
+    assert admin_client.get(f"/orders/{order['id']}").json() == order
 
 
 def test_create_order_uses_database_price(books):
@@ -59,12 +59,12 @@ def test_create_order_uses_database_price(books):
     assert order["total"] == 20.0
 
 
-def test_create_order_counts_in_best_sellers(books):
+def test_create_order_counts_in_best_sellers(books, admin_client):
     items = [{"book_id": books["book_b"]["id"], "quantity": 3}]
     order = client.post("/orders", json=order_body(items)).json()
     books["orders"].append(order["id"])
 
-    ranking = client.get("/reports/best-sellers", params={"limit": 50}).json()
+    ranking = admin_client.get("/reports/best-sellers", params={"limit": 50}).json()
     book_b = next(book for book in ranking if book["book_id"] == books["book_b"]["id"])
     assert book_b["quantity_sold"] == 3
 

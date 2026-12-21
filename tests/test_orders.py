@@ -32,13 +32,13 @@ def sample_order(admin_client):
         conn.execute(text("DELETE FROM livros WHERE id IN (:a, :b)"), {"a": book_a["id"], "b": book_b["id"]})
 
 
-def test_get_nonexistent_order_returns_404():
-    response = client.get("/orders/999999")
+def test_get_nonexistent_order_returns_404(admin_client):
+    response = admin_client.get("/orders/999999")
     assert response.status_code == 404
 
 
-def test_get_order_returns_customer_books_and_total(sample_order):
-    response = client.get(f"/orders/{sample_order['order_id']}")
+def test_get_order_returns_customer_books_and_total(sample_order, admin_client):
+    response = admin_client.get(f"/orders/{sample_order['order_id']}")
     assert response.status_code == 200
 
     order = response.json()
@@ -59,13 +59,13 @@ def test_delete_sold_book_returns_409(sample_order, admin_client):
     assert response.status_code == 200
 
 
-def test_best_sellers_with_zero_limit_returns_422():
-    response = client.get("/reports/best-sellers", params={"limit": 0})
+def test_best_sellers_with_zero_limit_returns_422(admin_client):
+    response = admin_client.get("/reports/best-sellers", params={"limit": 0})
     assert response.status_code == 422
 
 
-def test_best_sellers_sums_sales_per_book(sample_order):
-    response = client.get("/reports/best-sellers", params={"limit": 50})
+def test_best_sellers_sums_sales_per_book(sample_order, admin_client):
+    response = admin_client.get("/reports/best-sellers", params={"limit": 50})
     assert response.status_code == 200
 
     ranking = response.json()
@@ -78,3 +78,13 @@ def test_best_sellers_sums_sales_per_book(sample_order):
     assert book_b["quantity_sold"] == 1
     assert book_b["total_sold"] == 15.0
     assert ids.index(book_a["book_id"]) < ids.index(book_b["book_id"])
+
+
+def test_get_order_without_key_returns_401(sample_order):
+    response = client.get(f"/orders/{sample_order['order_id']}")
+    assert response.status_code == 401
+
+
+def test_best_sellers_without_key_returns_401():
+    response = client.get("/reports/best-sellers")
+    assert response.status_code == 401

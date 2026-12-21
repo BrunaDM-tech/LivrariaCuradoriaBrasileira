@@ -3,7 +3,8 @@ const PAPERS = ["pink", "yellow", "green", "blue", "orange", "lilac", "teal", "k
 const form = document.querySelector("#filters");
 const searchInput = document.querySelector("#search");
 const genreSelect = document.querySelector("#genre");
-const maxPriceSelect = document.querySelector("#max-price");
+const minPriceInput = document.querySelector("#min-price");
+const maxPriceInput = document.querySelector("#max-price");
 const statusText = document.querySelector("#status");
 const actionButton = document.querySelector("#action");
 const bookList = document.querySelector("#books");
@@ -60,13 +61,27 @@ function createBookItem(book) {
 function filterBooks() {
   const search = normalize(searchInput.value.trim());
   const genre = genreSelect.value;
-  const maxPrice = Number(maxPriceSelect.value) || Infinity;
+  const { min, max } = priceRange();
 
   return books.filter((book) =>
     normalize(`${book.title} ${book.author}`).includes(search)
     && (!genre || book.genre === genre)
-    && book.price <= maxPrice
+    && book.price >= min
+    && book.price <= max
   );
+}
+
+// An empty field means "no limit"
+function priceRange() {
+  const min = minPriceInput.value === "" ? 0 : Number(minPriceInput.value);
+  const max = maxPriceInput.value === "" ? Infinity : Number(maxPriceInput.value);
+  return { min, max };
+}
+
+function clearFilters() {
+  form.reset();
+  render();
+  searchInput.focus();
 }
 
 function showAction(label, onClick) {
@@ -80,15 +95,16 @@ function render() {
   bookList.replaceChildren(...found.map(createBookItem));
   actionButton.hidden = true;
 
+  const { min, max } = priceRange();
+
   if (books.length === 0) {
     statusText.textContent = "O catálogo ainda está vazio.";
+  } else if (min > max) {
+    statusText.textContent = "O preço mínimo não pode ser maior que o máximo.";
+    showAction("Limpar filtros", clearFilters);
   } else if (found.length === 0) {
     statusText.textContent = "Nenhum livro com esses filtros.";
-    showAction("Limpar filtros", () => {
-      form.reset();
-      render();
-      searchInput.focus();
-    });
+    showAction("Limpar filtros", clearFilters);
   } else {
     statusText.textContent = found.length === 1 ? "1 livro" : `${found.length} livros`;
   }
