@@ -8,22 +8,31 @@ from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 
 from database import (
+    add_customer,
+    add_order,
     book_has_sales,
     find_book_by_id,
     find_order_by_id,
     insert_book,
     list_best_sellers,
+    list_books,
     list_order_items,
     remove_book,
     search_books,
     update_book,
 )
+from ml_forecast.forecast import forecast_title
+from ml_forecast.synopsis import UNAVAILABLE, generate_synopsis
+from models.catalog.book import Book
 from schemas import (
     BestSellerResponse,
     BookCreate,
     BookResponse,
+    OrderCreate,
     OrderItemResponse,
     OrderResponse,
+    SalesForecastResponse,
+    SynopsisResponse,
 )
 
 SITE_DIR = Path(__file__).resolve().parent / "site"
@@ -133,11 +142,10 @@ def delete_book_route(book_id: int):
         )
     remove_book(book_id)
 
-@app.get("/orders/{order_id}", response_model=OrderResponse, responses={404: {"description": "Pedido não encontrado"}})
-def get_order(order_id: int):
+def build_order_response(order_id: int) -> OrderResponse | None:
     order = find_order_by_id(order_id)
     if order is None:
-        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+        return None
 
     order_id, order_date, customer_name = order
     items = [
@@ -154,6 +162,60 @@ def get_order(order_id: int):
         total=round(total, 2),
     )
 
+
+@app.get("/orders/{order_id}", response_model=OrderResponse, responses={404: {"description": "Pedido não encontrado"}})
+def get_order(order_id: int):
+    order = build_order_response(order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="Pedido não encontrado")
+    return order
+
+
+@app.post(
+    "/orders",
+    status_code=201,
+    response_model=OrderResponse,
+    responses={404: {"description": "Livro não encontrado"}},
+)
+def create_order(order: OrderCreate):
+    # Prices come from the database, never from the request, so nobody can pay less
+    cart = []
+    for item in order.items:
+        row = find_book_by_id(item.book_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Livro {item.book_id} não encontrado")
+        book_id, title, author, price, genre = row
+        cart.extend(Book(title, float(price), author, genre, book_id) for _ in range(item.quantity))
+
+    customer_id = add_customer(order.customer_name, order.customer_email)
+    order_id = add_order(customer_id, cart)
+    return build_order_response(order_id)
+
+
+# Each synopsis is a paid call to the Anthropic API, so a book is generated only once
+synopsis_cache: dict[int, str] = {}
+
+
+@app.get(
+    "/books/{book_id}/synopsis",
+    response_model=SynopsisResponse,
+    responses={404: {"description": "Livro não encontrado"}},
+)
+def get_synopsis(book_id: int):
+    row = find_book_by_id(book_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Livro não encontrado")
+
+    if book_id not in synopsis_cache:
+        _, title, author, _, _ = row
+        synopsis = generate_synopsis(title, author)
+        if synopsis == UNAVAILABLE:
+            return SynopsisResponse(book_id=book_id, synopsis=synopsis)
+        synopsis_cache[book_id] = synopsis
+
+    return SynopsisResponse(book_id=book_id, synopsis=synopsis_cache[book_id])
+
+
 @app.get("/reports/best-sellers", response_model=list[BestSellerResponse])
 def get_best_sellers(limit: int = Query(default=5, ge=1, le=50)):
     rows = list_best_sellers(limit)
@@ -167,6 +229,30 @@ def get_best_sellers(limit: int = Query(default=5, ge=1, le=50)):
         )
         for book_id, title, author, quantity_sold, total_sold in rows
     ]
+
+@app.get(
+    "/reports/sales-forecast",
+    response_model=list[SalesForecastResponse],
+    dependencies=[Depends(require_admin_key)],
+    responses=ADMIN_RESPONSES,
+)
+def get_sales_forecast():
+    """Previsão de vendas do próximo mês. O histórico é simulado, como no terminal."""
+    forecast = []
+    for book_id, title, author, _, _ in list_books():
+        history, prediction = forecast_title(title)
+        forecast.append(
+            SalesForecastResponse(
+                book_id=book_id,
+                title=title,
+                author=author,
+                history=history,
+                predicted_sales=prediction,
+            )
+        )
+    forecast.sort(key=lambda book: book.predicted_sales, reverse=True)
+    return forecast
+
 
 @app.get("/health")
 def health():

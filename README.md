@@ -46,9 +46,12 @@ As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas ao
 - **Cadastrar** um livro. O Pydantic valida os dados: título, autor e gênero não podem ser vazios e o preço precisa ser maior que zero (senão a resposta é `422`).
 - **Atualizar** todos os dados de um livro.
 - **Remover** um livro. Livros que já foram vendidos não podem ser apagados, para não quebrar o histórico de pedidos (resposta `409`).
-- **Proteger as rotas de admin** (cadastrar, atualizar e remover) com uma chave enviada no cabeçalho `X-API-Key`. As consultas são públicas.
+- **Proteger as rotas de admin** (cadastrar, atualizar, remover e previsão de vendas) com uma chave enviada no cabeçalho `X-API-Key`. As consultas são públicas.
 - Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos, clientes, itens e livros).
+- **Criar um pedido** (finalizar a compra): cadastra o cliente e grava o pedido com os itens. O preço de cada livro vem do banco, nunca do pedido enviado.
 - Relatório de **livros mais vendidos**, com quantidade vendida e valor total de cada livro (`JOIN` + `GROUP BY` + `SUM`).
+- **Sinopse por IA** de um livro (API da Anthropic). Cada livro é gerado uma vez só e fica guardado na memória do servidor, para não pagar de novo pela mesma sinopse.
+- **Previsão de vendas** do próximo mês para cada livro (rota de admin), com a mesma regressão linear e o mesmo histórico **simulado** da aplicação de terminal.
 - Rota de **saúde** (`/health`) para saber se a API está no ar.
 - Documentação interativa gerada pelo FastAPI (Swagger em `/docs` e ReDoc em `/redoc`).
 
@@ -103,7 +106,7 @@ LivrariaCuradoriaBrasileira/
 │   ├── style.css         # Aparência
 │   ├── covers.js         # Capa de cada livro (número na Open Library)
 │   └── app.js            # Busca os livros na API, filtra e monta a lista
-├── schemas.py            # Modelos Pydantic de livros, pedidos e mais vendidos
+├── schemas.py            # Modelos Pydantic de livros, pedidos, relatórios e sinopse
 ├── database.py           # Conexão com o PostgreSQL e todas as consultas SQL
 ├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
 ├── write_db.py           # Insere 5 livros iniciais se a tabela estiver vazia
@@ -128,8 +131,11 @@ LivrariaCuradoriaBrasileira/
     ├── conftest.py          # Chave de teste e fixture admin_client
     ├── test_admin_auth.py   # Testes da chave das rotas de admin
     ├── test_api.py          # Testes das rotas de livros e /health
+    ├── test_checkout.py     # Testes da criação de pedidos (POST /orders)
     ├── test_database_url.py # Testes do ajuste da DATABASE_URL
+    ├── test_forecast.py     # Testes da previsão de vendas
     ├── test_orders.py       # Testes das rotas de pedidos e mais vendidos
+    ├── test_synopsis.py     # Testes da sinopse (sem chamar a API real)
     └── test_site.py         # Testes da página inicial e dos arquivos do site
 ```
 
@@ -312,16 +318,21 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 |----------|---------------------|--------------------------------------------------------|----------------------|
 | `GET`    | `/books`            | Lista os livros, com filtros opcionais                 | `200`, `400`         |
 | `GET`    | `/books/{book_id}`  | Busca um livro pelo id                                 | `200`, `404`         |
+| `GET`    | `/books/{book_id}/synopsis` | Sinopse do livro gerada por IA                 | `200`, `404`         |
 | `POST`   | `/books`            | Cadastra um livro 🔒                                   | `201`, `401`, `422`  |
 | `PUT`    | `/books/{book_id}`  | Atualiza todos os dados de um livro 🔒                 | `200`, `401`, `404`, `422` |
 | `DELETE` | `/books/{book_id}`  | Remove um livro (livro já vendido dá `409`) 🔒         | `204`, `401`, `404`, `409` |
 | `GET`    | `/orders/{order_id}` | Mostra um pedido com o cliente, os livros e o total   | `200`, `404`         |
+| `POST`   | `/orders`           | Cria um pedido (finaliza a compra)                     | `201`, `404`, `422`  |
 | `GET`    | `/reports/best-sellers` | Ranking dos livros mais vendidos (`?limit=`, de 1 a 50, padrão 5) | `200`, `422` |
+| `GET`    | `/reports/sales-forecast` | Previsão de vendas do próximo mês, da maior para a menor 🔒 | `200`, `401` |
 | `GET`    | `/health`           | Verifica se a API está no ar (`{"status": "ok"}`)      | `200`                |
 
-> Os pedidos são criados ao finalizar uma compra na aplicação de terminal (`app.py`). A API só consulta os pedidos; ela não tem rota para criá-los.
+> Os pedidos podem ser criados pela aplicação de terminal (`app.py`) ou pela rota `POST /orders`. O pagamento continua **simulado** e não é gravado.
+>
+> A sinopse precisa da variável `ANTHROPIC_API_KEY` no servidor. Sem ela, a rota responde `"Sinopse indisponível no momento."`.
 
-**🔒 Rotas de admin:** `POST`, `PUT` e `DELETE` de livros exigem o cabeçalho `X-API-Key` com o valor de `ADMIN_API_KEY`. Sem a chave, ou com a chave errada, a resposta é `401`; se o servidor não tiver `ADMIN_API_KEY` configurada, é `503`. As rotas `GET` continuam abertas. No Swagger (`/docs`), clique em **Authorize**, cole a chave e as chamadas passam a enviá-la.
+**🔒 Rotas de admin:** `POST`, `PUT` e `DELETE` de livros e a previsão de vendas exigem o cabeçalho `X-API-Key` com o valor de `ADMIN_API_KEY`. Sem a chave, ou com a chave errada, a resposta é `401`; se o servidor não tiver `ADMIN_API_KEY` configurada, é `503`. As rotas `GET` continuam abertas. No Swagger (`/docs`), clique em **Authorize**, cole a chave e as chamadas passam a enviá-la.
 
 **Filtros de `GET /books`** (query string, todos opcionais e combináveis):
 
@@ -345,6 +356,21 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 
 A resposta traz os mesmos campos e o `id` do livro.
 
+**Corpo de `POST /orders`** (`quantity` é opcional e vale 1 se não for enviado):
+
+```json
+{
+  "customer_name": "Nome do cliente",
+  "customer_email": "cliente@email.com",
+  "items": [
+    { "book_id": 3, "quantity": 1 },
+    { "book_id": 4, "quantity": 2 }
+  ]
+}
+```
+
+O nome não pode ser vazio, o e-mail precisa ter `@`, o carrinho precisa ter pelo menos um livro e a quantidade precisa ser 1 ou mais (senão a resposta é `422`). Um livro que não existe dá `404`. A resposta é o pedido criado, no mesmo formato de `GET /orders/{order_id}`.
+
 **Exemplo de resposta de `GET /orders/1`:**
 
 ```json
@@ -366,6 +392,20 @@ A resposta traz os mesmos campos e o `id` do livro.
 [
   { "book_id": 3, "title": "Grande Sertão: Veredas", "author": "Guimarães Rosa", "quantity_sold": 1, "total_sold": 49.9 },
   { "book_id": 4, "title": "Tudo é Rio", "author": "Carla Madeira", "quantity_sold": 1, "total_sold": 34.9 }
+]
+```
+
+**Exemplo de resposta de `GET /books/3/synopsis`:**
+
+```json
+{ "book_id": 3, "synopsis": "Texto da sinopse gerado pela IA..." }
+```
+
+**Exemplo de resposta de `GET /reports/sales-forecast`** (`history` são as vendas simuladas dos últimos 6 meses):
+
+```json
+[
+  { "book_id": 4, "title": "Tudo é Rio", "author": "Carla Madeira", "history": [47, 52, 61, 62, 71, 62], "predicted_sales": 72 }
 ]
 ```
 
@@ -395,6 +435,37 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_delete_sold_book_returns_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |
 | `test_best_sellers_with_zero_limit_returns_422` | `limit=0` é recusado com `422` |
 | `test_best_sellers_sums_sales_per_book` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
+
+**`tests/test_checkout.py`** (criar pedidos):
+
+| Teste | O que verifica |
+|---|---|
+| `test_create_order_saves_items_and_total` | O pedido é gravado com o cliente, os livros, as quantidades e o total certo |
+| `test_create_order_uses_database_price` | Um preço enviado pelo cliente é ignorado; vale o preço do banco |
+| `test_create_order_counts_in_best_sellers` | Um pedido criado pela API entra no ranking de mais vendidos |
+| `test_create_order_with_unknown_book_returns_404` | Livro inexistente no carrinho dá `404` |
+| `test_create_order_with_empty_cart_returns_422` | Carrinho vazio é recusado com `422` |
+| `test_create_order_with_zero_quantity_returns_422` | Quantidade zero é recusada com `422` |
+| `test_create_order_with_invalid_email_returns_422` | E-mail vazio ou sem `@` é recusado com `422` |
+| `test_create_order_with_blank_name_returns_422` | Nome só com espaços é recusado com `422` |
+
+**`tests/test_synopsis.py`** (sinopse; a IA é trocada por uma função falsa, sem custo):
+
+| Teste | O que verifica |
+|---|---|
+| `test_synopsis_returns_text_for_the_book` | A rota devolve a sinopse do livro pedido |
+| `test_synopsis_is_generated_only_once` | Pedir a mesma sinopse duas vezes chama a IA uma vez só |
+| `test_synopsis_of_unknown_book_returns_404` | Livro inexistente dá `404` e não chama a IA |
+| `test_unavailable_synopsis_is_not_cached` | Uma falha da IA não fica guardada, para tentar de novo depois |
+| `test_generate_synopsis_without_api_key_is_unavailable` | Sem `ANTHROPIC_API_KEY`, a resposta é "Sinopse indisponível no momento." |
+
+**`tests/test_forecast.py`** (previsão de vendas):
+
+| Teste | O que verifica |
+|---|---|
+| `test_sales_forecast_without_key_returns_401` | Sem a chave de admin dá `401` |
+| `test_sales_forecast_has_every_book_sorted` | Traz todos os livros, da maior previsão para a menor |
+| `test_sales_forecast_matches_terminal_forecast` | Os números são os mesmos da previsão da aplicação de terminal |
 
 **`tests/test_admin_auth.py`** (chave das rotas de admin):
 
