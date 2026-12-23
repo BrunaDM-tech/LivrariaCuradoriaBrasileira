@@ -72,17 +72,17 @@ flowchart TB
 
 **Pergunta que responde:** como a API é organizada por dentro?
 
-### Hoje (depois da etapa 2)
+### Hoje (depois da etapa 3)
 
-O **catálogo** já é um módulo: as rotas de livros chamam `modules/catalog/api.py`, e só esse módulo lê a tabela `livros`. Pedidos, clientes e relatórios ainda ficam em `main.py` e `database.py`, e passam para módulos nas próximas etapas.
+O **catálogo** e os **pedidos** já são módulos. As rotas chamam só o `api.py` de cada um. O módulo de pedidos pergunta o preço ao catálogo e grava o cliente, o pedido e os itens numa transação só. O relatório de mais vendidos ainda fica em `database.py`. Para mostrar o título de cada item, a leitura de um pedido ainda faz JOIN com a tabela `livros`, do catálogo.
 
 ```mermaid
 flowchart LR
     main["main.py<br/>rotas"]
     app["app.py<br/>terminal"]
     catalog["modules/catalog/<br/>livros"]
-    orders["modules/orders/<br/>o livro já foi vendido?"]
-    database["database.py<br/>conexão, pedidos,<br/>clientes e relatórios"]
+    orders["modules/orders/<br/>agregado Order e Money"]
+    database["database.py<br/>conexão e<br/>mais vendidos"]
     ml["ml_forecast/<br/>previsão e sinopse"]
     db[("PostgreSQL")]
 
@@ -91,7 +91,8 @@ flowchart LR
     main --> database
     main --> ml
     app --> catalog
-    app --> database
+    app --> orders
+    orders -->|preço do livro| catalog
     catalog --> db
     orders --> db
     database --> db

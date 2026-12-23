@@ -137,10 +137,11 @@ LivrariaCuradoriaBrasileira/
 │   │   ├── domain.py     # Book e os erros do catálogo
 │   │   └── repository.py # Consultas SQL da tabela livros
 │   └── orders/
-│       ├── api.py        # Por enquanto: o livro já foi vendido?
-│       └── repository.py
+│       ├── api.py        # Porta de entrada pública: fazer e consultar pedidos
+│       ├── domain.py     # Agregado Order, OrderItem e o Value Object Money
+│       └── repository.py # Grava cliente, pedido e itens numa transação só
 ├── .importlinter         # Regras de fronteira entre os módulos (verificadas no CI)
-├── database.py           # Conexão com o PostgreSQL e as consultas de pedidos, clientes e relatórios
+├── database.py           # Conexão com o PostgreSQL e a consulta de mais vendidos
 ├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
 ├── write_db.py           # Insere 5 livros iniciais se a tabela estiver vazia
 ├── seed_books.py         # Cadastra 20 livros pela API (usa ADMIN_API_KEY)
@@ -411,7 +412,7 @@ A resposta traz os mesmos campos e o `id` do livro.
 }
 ```
 
-O nome não pode ser vazio, o e-mail precisa ter `@`, o carrinho precisa ter pelo menos um livro e a quantidade precisa ser 1 ou mais (senão a resposta é `422`). Um livro que não existe dá `404`. A resposta é o pedido criado, no mesmo formato de `GET /orders/{order_id}`.
+O nome não pode ser vazio, o e-mail precisa ter `@`, o carrinho precisa ter pelo menos um livro e a quantidade precisa ser 1 ou mais (senão a resposta é `422`). Um livro que não existe dá `404`. A resposta é o pedido criado, no mesmo formato de `GET /orders/{order_id}`. O mesmo livro aparece numa linha só, com as quantidades somadas. O cliente, o pedido e os itens são gravados juntos: se algo falhar, nada é gravado.
 
 **Exemplo de resposta de `GET /orders/1`:**
 
@@ -473,7 +474,8 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | Teste | O que verifica |
 |---|---|
 | `test_get_nonexistent_order_returns_404` | Pedido inexistente dá `404` |
-| `test_get_order_returns_customer_books_and_total` | O pedido traz o nome do cliente, os livros e o total certo |
+| `test_get_order_returns_customer_books_and_total` | O pedido traz o nome do cliente, os livros e o total certo; o mesmo livro fica numa linha só |
+| `test_old_order_with_one_line_per_copy_is_shown_as_saved` | Pedidos antigos, com uma linha por exemplar, continuam aparecendo como foram gravados |
 | `test_delete_sold_book_returns_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |
 | `test_best_sellers_with_zero_limit_returns_422` | `limit=0` é recusado com `422` |
 | `test_best_sellers_sums_sales_per_book` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
@@ -486,6 +488,9 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 |---|---|
 | `test_create_order_saves_items_and_total` | O pedido é gravado com o cliente, os livros, as quantidades e o total certo |
 | `test_create_order_uses_database_price` | Um preço enviado pelo cliente é ignorado; vale o preço do banco |
+| `test_order_keeps_price_after_catalog_change` | Se o preço muda no catálogo, o pedido continua com o preço da compra |
+| `test_same_book_sent_twice_is_one_line` | O mesmo livro enviado duas vezes vira uma linha só, com as quantidades somadas |
+| `test_failed_order_leaves_no_customer` | Se a gravação dos itens falha, nenhum cliente, pedido ou item fica gravado |
 | `test_create_order_counts_in_best_sellers` | Um pedido criado pela API entra no ranking de mais vendidos |
 | `test_create_order_with_unknown_book_returns_404` | Livro inexistente no carrinho dá `404` |
 | `test_create_order_with_empty_cart_returns_422` | Carrinho vazio é recusado com `422` |
@@ -540,6 +545,20 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_create_get_update_and_remove` | Cria, busca, atualiza e remove um livro pelo módulo |
 | `test_genre_search_is_partial_but_genre_list_is_exact` | A busca da API aceita parte do gênero; a lista do terminal exige o gênero exato |
 | `test_terminal_cart_book_keeps_the_id` | O livro filtrado no terminal mantém o id, para o pedido poder ser gravado |
+
+**`tests/test_orders_domain.py`** (regras do pedido, sem banco e sem HTTP):
+
+| Teste | O que verifica |
+|---|---|
+| `test_money_adds_cents_exactly` | `0,10 + 0,20` dá exatamente `0,30`, sem erro de arredondamento |
+| `test_money_reads_float_prices_without_losing_a_cent` | Um preço como `34.9` vira exatamente 3490 centavos |
+| `test_money_cannot_be_negative` | Valor negativo é recusado |
+| `test_total_is_price_times_quantity` | O total é a soma de preço vezes quantidade, em centavos |
+| `test_same_book_becomes_one_line` | O mesmo livro vira uma linha só, com as quantidades somadas |
+| `test_order_needs_at_least_one_item` | Pedido sem livros é recusado |
+| `test_quantity_must_be_at_least_one` | Quantidade zero é recusada |
+| `test_name_cannot_be_blank` | Nome vazio ou só com espaços é recusado |
+| `test_email_needs_an_at` | E-mail sem `@` é recusado |
 
 **`tests/test_architecture.py`** (fronteiras entre módulos):
 
