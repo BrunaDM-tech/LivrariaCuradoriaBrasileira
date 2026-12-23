@@ -7,16 +7,9 @@ from fastapi.responses import FileResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 
-from database import (
-    add_customer,
-    add_order,
-    find_order_by_id,
-    list_best_sellers,
-    list_order_items,
-)
+from database import list_best_sellers
 from ml_forecast.forecast import forecast_title
 from ml_forecast.synopsis import UNAVAILABLE, generate_synopsis
-from models.catalog.book import Book
 from modules.catalog import api as catalog
 from modules.orders import api as orders
 from schemas import (
@@ -138,24 +131,21 @@ def delete_book_route(book_id: int):
         )
     catalog.remove_book(book_id)
 
-def build_order_response(order_id: int) -> OrderResponse | None:
-    order = find_order_by_id(order_id)
-    if order is None:
-        return None
-
-    order_id, order_date, customer_name = order
-    items = [
-        OrderItemResponse(book_id=book_id, title=title, quantity=quantity, unit_price=unit_price)
-        for book_id, title, quantity, unit_price in list_order_items(order_id)
-    ]
-    total = sum(item.quantity * item.unit_price for item in items)
-
+def to_order_response(order: orders.Order) -> OrderResponse:
     return OrderResponse(
-        id=order_id,
-        date=order_date,
-        customer_name=customer_name,
-        items=items,
-        total=round(total, 2),
+        id=order.id,
+        date=order.date,
+        customer_name=order.customer_name,
+        items=[
+            OrderItemResponse(
+                book_id=item.book_id,
+                title=item.title,
+                quantity=item.quantity,
+                unit_price=item.unit_price.to_reais(),
+            )
+            for item in order.items
+        ],
+        total=order.total.to_reais(),
     )
 
 
@@ -166,10 +156,10 @@ def build_order_response(order_id: int) -> OrderResponse | None:
     responses={404: {"description": "Pedido não encontrado"}, **ADMIN_RESPONSES},
 )
 def get_order(order_id: int):
-    order = build_order_response(order_id)
+    order = orders.get_order(order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
-    return order
+    return to_order_response(order)
 
 
 @app.post(
@@ -179,21 +169,14 @@ def get_order(order_id: int):
     responses={404: {"description": "Livro não encontrado"}},
 )
 def create_order(order: OrderCreate):
-    # Prices come from the database, never from the request, so nobody can pay less
-    cart = []
-    for item in order.items:
-        try:
-            book = catalog.get_book(item.book_id)
-        except catalog.BookNotFound:
-            raise HTTPException(status_code=404, detail=f"Livro {item.book_id} não encontrado")
-        cart.extend(
-            Book(book.title, book.price, book.author, book.genre, book.id)
-            for _ in range(item.quantity)
-        )
-
-    customer_id = add_customer(order.customer_name, order.customer_email)
-    order_id = add_order(customer_id, cart)
-    return build_order_response(order_id)
+    lines = [(item.book_id, item.quantity) for item in order.items]
+    try:
+        placed = orders.place_order(order.customer_name, order.customer_email, lines)
+    except orders.UnknownBook as error:
+        raise HTTPException(status_code=404, detail=f"Livro {error.book_id} não encontrado")
+    except orders.InvalidOrder as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return to_order_response(placed)
 
 
 # Each synopsis is a paid call to the Anthropic API, so a book is generated only once

@@ -1,6 +1,85 @@
+from datetime import date
+
 from sqlalchemy import text
 
 from database import engine
+from modules.orders.domain import Money, Order, OrderItem
+
+
+def save(order: Order) -> int:
+    """Save the customer, the order and its items in one transaction (C9, C13)."""
+    with engine.begin() as conn:
+        customer_id = conn.execute(
+            text("INSERT INTO clientes (nome, email) VALUES (:name, :email) RETURNING id"),
+            {"name": order.customer_name, "email": order.customer_email},
+        ).scalar()
+        order_id = conn.execute(
+            text("INSERT INTO pedidos (cliente_id, data) VALUES (:customer_id, :date) RETURNING id"),
+            {"customer_id": customer_id, "date": date.today().isoformat()},
+        ).scalar()
+        _insert_items(conn, order_id, order.items)
+        return order_id
+
+
+def _insert_items(conn, order_id: int, items: tuple[OrderItem, ...]) -> None:
+    for item in items:
+        conn.execute(
+            text(
+                "INSERT INTO itens_pedidos (pedido_id, livro_id, quantidade, preco_unitario) "
+                "VALUES (:order_id, :book_id, :quantity, :price)"
+            ),
+            {
+                "order_id": order_id,
+                "book_id": item.book_id,
+                "quantity": item.quantity,
+                "price": item.unit_price.to_decimal(),
+            },
+        )
+
+
+def find_by_id(order_id: int) -> Order | None:
+    with engine.connect() as conn:
+        header = conn.execute(
+            text(
+                "SELECT pedidos.id, pedidos.data, clientes.nome, clientes.email "
+                "FROM pedidos "
+                "JOIN clientes ON clientes.id = pedidos.cliente_id "
+                "WHERE pedidos.id = :order_id"
+            ),
+            {"order_id": order_id},
+        ).first()
+        if header is None:
+            return None
+
+        # The title is read from the catalog's table, as before step 3
+        rows = conn.execute(
+            text(
+                "SELECT itens_pedidos.livro_id, livros.titulo, itens_pedidos.quantidade, "
+                "itens_pedidos.preco_unitario "
+                "FROM itens_pedidos "
+                "JOIN livros ON livros.id = itens_pedidos.livro_id "
+                "WHERE itens_pedidos.pedido_id = :order_id "
+                "ORDER BY itens_pedidos.id"
+            ),
+            {"order_id": order_id},
+        ).fetchall()
+
+    items = tuple(
+        OrderItem(
+            book_id=row.livro_id,
+            title=row.titulo,
+            unit_price=Money.from_reais(row.preco_unitario),
+            quantity=row.quantidade,
+        )
+        for row in rows
+    )
+    return Order(
+        customer_name=header.nome,
+        customer_email=header.email,
+        items=items,
+        id=header.id,
+        date=header.data,
+    )
 
 
 def book_has_sales(book_id: int) -> bool:

@@ -28,6 +28,7 @@ source_modules =
     models
     modules.catalog
 forbidden_modules =
+    modules.orders.domain
     modules.orders.repository
 allow_indirect_imports = True
 

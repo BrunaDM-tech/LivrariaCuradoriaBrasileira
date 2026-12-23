@@ -5,11 +5,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from database import add_customer, add_order
 from ml_forecast.forecast import predict_sales
 from ml_forecast.synopsis import generate_synopsis
 from models.bookstore import Bookstore, to_cart_book
 from modules.catalog import api as catalog
+from modules.orders import api as orders
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
@@ -153,7 +153,7 @@ def register_customer():
             print("Email inválido.")
             continue
 
-        return add_customer(name, email)
+        return name, email
 
 
 def view_cart(cart):
@@ -173,9 +173,15 @@ def view_cart(cart):
     option = input("Escolha: ")
     if option == "1":
         print("\nFaça seu cadastro para finalizar a compra.")
-        customer_id = register_customer()
+        name, email = register_customer()
         payment(total)
-        add_order(customer_id, cart)
+        # The customer, the order and its items are saved together (C13)
+        lines = [(book.id, 1) for book in cart]
+        try:
+            orders.place_order(name, email, lines)
+        except orders.UnknownBook as error:
+            print(f"O livro {error.book_id} não está mais no catálogo. A compra não foi registrada.")
+            return
         cart.clear()
     elif option == "2":
         return
