@@ -16,18 +16,6 @@ def normalize_database_url(url):
 engine = create_engine(normalize_database_url(os.environ["DATABASE_URL"]))
 
 
-def add_book(title, author, price, genre):
-    with engine.begin() as conn:
-        return conn.execute(
-            text(
-                "INSERT INTO livros (titulo, autor, preco, genero) "
-                "VALUES (:title, :author, :price, :genre) "
-                "RETURNING id"
-            ),
-            {"title": title, "author": author, "price": price, "genre": genre},
-        ).scalar()
-
-
 def add_customer(name, email):
     with engine.begin() as conn:
         result = conn.execute(
@@ -62,132 +50,6 @@ def add_order(customer_id, cart):
                 {"order_id": order_id, "book_id": book.id, "price": book._price},
             )
         return order_id
-
-
-def insert_book(title, author, price, genre):
-    with engine.begin() as conn:
-        result = conn.execute(
-            text(
-                "INSERT INTO livros (titulo, autor, preco, genero) "
-                "VALUES (:title, :author, :price, :genre) "
-                "RETURNING *"
-            ),
-            {"title": title, "author": author, "price": price, "genre": genre},
-        )
-        return result.first()
-
-
-def find_book_by_id(book_id):
-    with engine.connect() as conn:
-        result = conn.execute(
-            text("SELECT * FROM livros WHERE id = :id"),
-            {"id": book_id},
-        )
-        return result.first()
-
-
-def update_price(book_id, new_price):
-    with engine.begin() as conn:
-        conn.execute(
-            text("UPDATE livros SET preco = :new_price WHERE id = :book_id"),
-            {"new_price": new_price, "book_id": book_id},
-        )
-
-
-def list_books():
-    with engine.connect() as conn:
-        result = conn.execute(text("SELECT * FROM livros ORDER BY id"))
-        return result.fetchall()
-
-
-def list_books_by_genre(genre):
-    with engine.connect() as conn:
-        result = conn.execute(
-            text(
-                "SELECT * FROM livros "
-                "WHERE LOWER(genero) = LOWER(:genre) ORDER BY id"
-            ),
-            {"genre": genre},
-        )
-        return result.fetchall()
-
-
-def list_books_by_max_price(max_price):
-    with engine.connect() as conn:
-        result = conn.execute(
-            text("SELECT * FROM livros WHERE preco <= :max_price ORDER BY id"),
-            {"max_price": max_price},
-        )
-        return result.fetchall()
-
-
-def list_books_by_min_price(min_price):
-    with engine.connect() as conn:
-        result = conn.execute(
-            text("SELECT * FROM livros WHERE preco >= :min_price ORDER BY id"),
-            {"min_price": min_price},
-        )
-        return result.fetchall()
-
-
-def search_books(genre=None, min_price=None, max_price=None, title=None):
-    query = "SELECT * FROM livros WHERE 1=1"
-    params = {}
-
-    if genre is not None:
-        query += " AND genero ILIKE :genre"
-        params["genre"] = f"%{genre}%"
-    if min_price is not None:
-        query += " AND preco >= :min_price"
-        params["min_price"] = min_price
-    if max_price is not None:
-        query += " AND preco <= :max_price"
-        params["max_price"] = max_price
-    if title is not None:
-        query += " AND titulo ILIKE :title"
-        params["title"] = f"%{title}%"
-
-    query += " ORDER BY id"
-
-    with engine.connect() as conn:
-        result = conn.execute(text(query), params)
-        return result.fetchall()
-
-
-def update_book(book_id, title, author, price, genre):
-    with engine.begin() as conn:
-        conn.execute(
-            text(
-                "UPDATE livros "
-                "SET titulo = :title, autor = :author, preco = :price, genero = :genre "
-                "WHERE id = :book_id"
-            ),
-            {
-                "title": title,
-                "author": author,
-                "price": price,
-                "genre": genre,
-                "book_id": book_id,
-            },
-        )
-    return find_book_by_id(book_id)
-
-
-def book_has_sales(book_id):
-    with engine.connect() as conn:
-        result = conn.execute(
-            text("SELECT EXISTS (SELECT 1 FROM itens_pedidos WHERE livro_id = :book_id)"),
-            {"book_id": book_id},
-        )
-        return result.scalar()
-
-
-def remove_book(book_id: int):
-    with engine.begin() as conn:
-        conn.execute(
-            text("DELETE FROM livros WHERE id = :book_id"),
-            {"book_id": book_id},
-        )
 
 
 def find_order_by_id(order_id):
@@ -236,8 +98,3 @@ def list_best_sellers(limit):
             {"limit": limit},
         )
         return result.fetchall()
-
-
-if __name__ == "__main__":
-    for book in list_books():
-        print(book)

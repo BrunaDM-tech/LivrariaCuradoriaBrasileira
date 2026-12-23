@@ -52,3 +52,6 @@ jobs:
 
       - name: Rodar os testes
         run: python -m pytest -v
+
+      - name: Verificar as fronteiras entre os módulos
+        run: lint-imports

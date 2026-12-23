@@ -1,0 +1,39 @@
+# Architecture rules, checked in CI with `lint-imports`.
+# See docs/adr/001-monolito-modular.md.
+
+[importlinter]
+# Top-level scripts (main.py, app.py) are not packages, so
+# tests/test_architecture.py checks them instead.
+root_packages =
+    modules
+    models
+include_external_packages = False
+
+[importlinter:contract:public-api-only]
+name = Code outside a module uses only its api.py
+type = forbidden
+source_modules =
+    models
+    modules.orders
+forbidden_modules =
+    modules.catalog.domain
+    modules.catalog.repository
+# Going through api.py, which uses the internals itself, is allowed
+allow_indirect_imports = True
+
+[importlinter:contract:orders-internals]
+name = Code outside the orders module uses only its api.py
+type = forbidden
+source_modules =
+    models
+    modules.catalog
+forbidden_modules =
+    modules.orders.repository
+allow_indirect_imports = True
+
+[importlinter:contract:dependency-direction]
+name = Orders may use the catalog, never the other way around
+type = layers
+layers =
+    modules.orders
+    modules.catalog

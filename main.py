@@ -10,20 +10,15 @@ from fastapi.staticfiles import StaticFiles
 from database import (
     add_customer,
     add_order,
-    book_has_sales,
-    find_book_by_id,
     find_order_by_id,
-    insert_book,
     list_best_sellers,
-    list_books,
     list_order_items,
-    remove_book,
-    search_books,
-    update_book,
 )
 from ml_forecast.forecast import forecast_title
 from ml_forecast.synopsis import UNAVAILABLE, generate_synopsis
 from models.catalog.book import Book
+from modules.catalog import api as catalog
+from modules.orders import api as orders
 from schemas import (
     BestSellerResponse,
     BookCreate,
@@ -56,9 +51,13 @@ def require_admin_key(api_key: str | None = Security(api_key_header)):
         raise HTTPException(status_code=401, detail="Chave de admin ausente ou inválida")
 
 
-def to_book_response(row: tuple) -> BookResponse:
-    book_id, title, author, price, genre = row
-    return BookResponse(id=book_id, title=title, author=author, price=price, genre=genre)
+BOOK_NOT_FOUND = "Livro não encontrado"
+
+
+def to_book_response(book: catalog.Book) -> BookResponse:
+    return BookResponse(
+        id=book.id, title=book.title, author=book.author, price=book.price, genre=book.genre
+    )
 
 
 @app.get("/", include_in_schema=False)
@@ -73,21 +72,23 @@ def get_books(
     min_price: float | None = None,
     max_price: float | None = None,
 ):
-    if min_price is not None and max_price is not None and min_price > max_price:
+    try:
+        books = catalog.search_books(
+            genre=genre, title=title, min_price=min_price, max_price=max_price
+        )
+    except catalog.InvalidPriceRange:
         raise HTTPException(
             status_code=400,
             detail="O preço mínimo não pode ser maior que o máximo",
         )
-
-    rows = search_books(genre=genre, title=title, min_price=min_price, max_price=max_price)
-    return [to_book_response(row) for row in rows]
+    return [to_book_response(book) for book in books]
 
 @app.get("/books/{book_id}", response_model=BookResponse, responses={404: {"description": "Livro não encontrado"}})
 def get_book(book_id: int):
-    row = find_book_by_id(book_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Livro não encontrado")
-    return to_book_response(row)
+    try:
+        return to_book_response(catalog.get_book(book_id))
+    except catalog.BookNotFound:
+        raise HTTPException(status_code=404, detail=BOOK_NOT_FOUND)
 
 @app.post(
     "/books",
@@ -97,12 +98,8 @@ def get_book(book_id: int):
     responses=ADMIN_RESPONSES,
 )
 def create_book(book: BookCreate):
-    title = book.title
-    author = book.author
-    price = book.price
-    genre = book.genre
-    row = insert_book(title, author, price, genre)
-    return to_book_response(row)
+    created = catalog.create_book(book.title, book.author, book.price, book.genre)
+    return to_book_response(created)
 
 @app.put(
     "/books/{book_id}",
@@ -111,15 +108,11 @@ def create_book(book: BookCreate):
     responses={404: {"description": "Livro não encontrado"}, **ADMIN_RESPONSES},
 )
 def update_book_route(book_id: int, book: BookCreate):
-    row = find_book_by_id(book_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Livro não encontrado")
-    title = book.title
-    author = book.author
-    price = book.price
-    genre = book.genre
-    updated_row = update_book(book_id, title, author, price, genre)
-    return to_book_response(updated_row)
+    try:
+        updated = catalog.update_book(book_id, book.title, book.author, book.price, book.genre)
+    except catalog.BookNotFound:
+        raise HTTPException(status_code=404, detail=BOOK_NOT_FOUND)
+    return to_book_response(updated)
 
 @app.delete(
     "/books/{book_id}",
@@ -132,15 +125,18 @@ def update_book_route(book_id: int, book: BookCreate):
     },
 )
 def delete_book_route(book_id: int):
-    row = find_book_by_id(book_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Livro não encontrado")
-    if book_has_sales(book_id):
+    # This rule involves two modules, so the route coordinates them: the orders
+    # module may depend on the catalog, but the catalog never depends on orders.
+    try:
+        catalog.get_book(book_id)
+    except catalog.BookNotFound:
+        raise HTTPException(status_code=404, detail=BOOK_NOT_FOUND)
+    if orders.book_has_sales(book_id):
         raise HTTPException(
             status_code=409,
             detail="Este livro já foi vendido e faz parte do histórico de pedidos, então não pode ser apagado",
         )
-    remove_book(book_id)
+    catalog.remove_book(book_id)
 
 def build_order_response(order_id: int) -> OrderResponse | None:
     order = find_order_by_id(order_id)
@@ -186,11 +182,14 @@ def create_order(order: OrderCreate):
     # Prices come from the database, never from the request, so nobody can pay less
     cart = []
     for item in order.items:
-        row = find_book_by_id(item.book_id)
-        if row is None:
+        try:
+            book = catalog.get_book(item.book_id)
+        except catalog.BookNotFound:
             raise HTTPException(status_code=404, detail=f"Livro {item.book_id} não encontrado")
-        book_id, title, author, price, genre = row
-        cart.extend(Book(title, float(price), author, genre, book_id) for _ in range(item.quantity))
+        cart.extend(
+            Book(book.title, book.price, book.author, book.genre, book.id)
+            for _ in range(item.quantity)
+        )
 
     customer_id = add_customer(order.customer_name, order.customer_email)
     order_id = add_order(customer_id, cart)
@@ -207,13 +206,13 @@ synopsis_cache: dict[int, str] = {}
     responses={404: {"description": "Livro não encontrado"}},
 )
 def get_synopsis(book_id: int):
-    row = find_book_by_id(book_id)
-    if row is None:
-        raise HTTPException(status_code=404, detail="Livro não encontrado")
+    try:
+        book = catalog.get_book(book_id)
+    except catalog.BookNotFound:
+        raise HTTPException(status_code=404, detail=BOOK_NOT_FOUND)
 
     if book_id not in synopsis_cache:
-        _, title, author, _, _ = row
-        synopsis = generate_synopsis(title, author)
+        synopsis = generate_synopsis(book.title, book.author)
         if synopsis == UNAVAILABLE:
             return SynopsisResponse(book_id=book_id, synopsis=synopsis)
         synopsis_cache[book_id] = synopsis
@@ -249,13 +248,13 @@ def get_best_sellers(limit: int = Query(default=5, ge=1, le=50)):
 def get_sales_forecast():
     """Previsão de vendas do próximo mês. O histórico é simulado, como no terminal."""
     forecast = []
-    for book_id, title, author, _, _ in list_books():
-        history, prediction = forecast_title(title)
+    for book in catalog.search_books():
+        history, prediction = forecast_title(book.title)
         forecast.append(
             SalesForecastResponse(
-                book_id=book_id,
-                title=title,
-                author=author,
+                book_id=book.id,
+                title=book.title,
+                author=book.author,
                 history=history,
                 predicted_sales=prediction,
             )

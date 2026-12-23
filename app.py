@@ -5,19 +5,18 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from database import add_book, add_customer, add_order, list_books
+from database import add_customer, add_order
 from ml_forecast.forecast import predict_sales
 from ml_forecast.synopsis import generate_synopsis
-from models.bookstore import Bookstore
-from models.catalog.book import Book
+from models.bookstore import Bookstore, to_cart_book
+from modules.catalog import api as catalog
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 
 def load_catalog(bookstore_instance):
-    for book_id, title, author, price, genre in list_books():
-        book = Book(title, price, author, genre, book_id)
-        bookstore_instance.add_to_catalog(book)
+    for book in catalog.search_books():
+        bookstore_instance.add_to_catalog(to_cart_book(book))
 
 
 def after_adding_to_cart(bookstore_instance, cart):
@@ -245,8 +244,8 @@ def add_book_to_catalog(bookstore_instance):
             return
         print("Vamos de novo.\n")
 
-    book_id = add_book(title, author, price, genre)
-    bookstore_instance.add_to_catalog(Book(title, price, author, genre, book_id))
+    book = catalog.create_book(title, author, price, genre)
+    bookstore_instance.add_to_catalog(to_cart_book(book))
     print("Livro adicionado ao catálogo com sucesso!")
 
 
