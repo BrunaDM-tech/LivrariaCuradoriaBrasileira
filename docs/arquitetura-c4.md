@@ -108,7 +108,6 @@ flowchart TB
         catalogo["<b>catalogo</b><br/>Livros, gêneros e preço atual"]
         pedidos["<b>pedidos</b><br/>Agregado Pedido, itens e<br/>preço do momento da compra"]
         estoque["<b>estoque</b><br/>Quantidade disponível<br/>de cada livro"]
-        pagamentos["<b>pagamentos</b><br/>Cartão, PIX e boleto<br/>(simulados)"]
         relatorios["<b>relatorios</b><br/>Mais vendidos e<br/>previsão de vendas"]
     end
 
@@ -125,43 +124,29 @@ flowchart TB
     modulos --> db
 ```
 
-**pagamentos** não tem nenhuma seta de chamada direta: ele só conversa com os outros módulos por eventos.
-
 #### Eventos: quando um módulo avisa que algo aconteceu
 
-Usados quando **outros módulos precisam reagir**, sem que quem avisa precise saber quem são. O diagrama mostra uma compra do começo ao fim.
+Usados quando **outro módulo precisa reagir** a algo que aconteceu, sem que quem avisa precise mexer nos dados dele.
 
 ```mermaid
 sequenceDiagram
     autonumber
+    participant C as Cliente (site)
     participant P as pedidos
-    participant B as Barramento de eventos
     participant E as estoque
-    participant G as pagamentos
-    participant R as relatorios
+    participant B as Barramento de eventos
 
+    C->>P: finaliza a compra
+    P->>E: tem estoque suficiente? (chamada direta)
+    E-->>P: sim
+    Note over P: grava o pedido
     P->>B: publica PedidoFeito
     B->>E: PedidoFeito
-    Note over E: diminui a quantidade
-    B->>G: PedidoFeito
-    Note over G: processa o pagamento (simulado)
-
-    alt pagamento aprovado
-        G->>B: publica PagamentoAprovado
-        B->>P: PagamentoAprovado
-        Note over P: status = pago
-        B->>R: PagamentoAprovado
-        Note over R: soma a venda
-    else pagamento recusado
-        G->>B: publica PagamentoRecusado
-        B->>P: PagamentoRecusado
-        Note over P: status = cancelado
-        B->>E: PagamentoRecusado
-        Note over E: devolve os livros
-    end
+    Note over E: diminui a quantidade<br/>(mesma transação do pedido)
+    P-->>C: 201, número do pedido
 ```
 
-Repare que **pedidos nunca chama estoque nem pagamentos para avisar**: só publica o evento no barramento. Se amanhã existir um módulo de e-mail, ele se inscreve em `PagamentoAprovado` e nenhuma linha de pedidos muda.
+Os dois jeitos aparecem na mesma compra: o pedido **pergunta** ao estoque antes (chamada direta) e **avisa** depois (evento). Quem diminui a quantidade é o próprio Estoque. Hoje só ele ouve `PedidoFeito`; se um dia existir, por exemplo, um e-mail de confirmação, ele se inscreve no mesmo evento e nenhuma linha de pedidos muda.
 
 ### Regras entre os módulos
 

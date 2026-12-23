@@ -28,20 +28,32 @@ Cada etapa é um pull request pequeno que mantém o site e a API funcionando.
 |---|---|---|
 | 1 | Diagramas C4, ADRs 001 e 002, specs do checkout e do estoque | Em andamento |
 | 2 | Pasta `modules/`, módulo Catálogo e teste de fronteiras no CI | Planejada |
-| 3 | Pedido como agregado, com o Value Object `Dinheiro` | Planejada |
-| 4 | Barramento de eventos, e o Pedido publica `PedidoFeito` | Planejada |
-| 5 | Módulo Estoque, que reage a `PedidoFeito` | Planejada |
-| 6 | Módulo Pagamentos (simulado), com `PagamentoAprovado` e `PagamentoRecusado` | Planejada |
-| 7 | README final com a arquitetura e a seção "Como escalaria" | Planejada |
+| 3 | Pedido como agregado, com o Value Object `Dinheiro`; cliente gravado na mesma transação do pedido | Planejada |
+| 4 | Módulo Estoque, com o barramento de eventos e o evento `PedidoFeito` | Planejada |
+| 5 | README final com a arquitetura | Planejada |
 
 ```mermaid
 flowchart LR
     E1[1. Docs e specs] --> E2[2. Módulos]
     E2 --> E3[3. Pedido agregado]
-    E3 --> E4[4. Eventos]
-    E4 --> E5[5. Estoque]
-    E5 --> E6[6. Pagamentos]
-    E6 --> E7[7. README final]
+    E3 --> E4[4. Estoque e eventos]
+    E4 --> E5[5. README final]
 ```
 
-O Estoque depende dos eventos, e os eventos dependem do Pedido já organizado como agregado.
+### Critério para cada peça
+
+Cada parte da arquitetura precisa resolver um problema real da Livraria:
+
+| Peça | Problema que resolve |
+|---|---|
+| Specs com cenários | Cada regra vira um teste; a regra C7 do checkout, por exemplo, ainda não tem teste |
+| Módulos com fronteiras no CI | Hoje `main.py` e `database.py` concentram todas as rotas e todas as consultas |
+| Pedido como agregado | As regras do pedido ficam espalhadas pela rota; o cliente é gravado mesmo se o pedido falhar |
+| Estoque | A loja vende livros sem limite, e duas clientes podem disputar o último exemplar |
+| Evento `PedidoFeito` | Só o Estoque altera o próprio estoque: ele reage ao pedido, em vez de o Pedido mexer nos dados dele |
+
+O que **não** entra, por não haver um problema real para resolver agora:
+
+- **Módulo de pagamentos com eventos:** o pagamento é simulado.
+- **Microsserviços, Kafka e Outbox:** citados nas ADRs só como caminho futuro, se o volume justificar.
+- **Formato completo do Spec Kit** (constitution, plan e tasks por funcionalidade): para uma pessoa e duas funcionalidades, as specs e as ADRs já cobrem o necessário.

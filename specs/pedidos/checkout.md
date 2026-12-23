@@ -15,7 +15,7 @@
 
 Permitir que uma cliente compre um ou mais livros do catálogo, informando o nome, o e-mail e os livros com as quantidades. O pedido é gravado e o número é devolvido para a confirmação.
 
-O **pagamento é simulado**: o site mostra a forma escolhida (cartão de crédito, PIX ou boleto), mas ela ainda não é enviada à API. O módulo Pagamentos entra na etapa 6.
+O **pagamento é simulado**: o site mostra a forma escolhida (cartão de crédito, PIX ou boleto), mas ela não é enviada à API. Não há cobrança real nem módulo de pagamentos planejado.
 
 ## Regras
 
@@ -31,10 +31,9 @@ O **pagamento é simulado**: o site mostra a forma escolhida (cartão de crédit
 | C8 | O **total** do pedido é a soma de preço vezes quantidade de cada item. | Implementada |
 | C9 | O pedido e os itens são gravados **juntos**, numa única transação. Se algo falhar, nada é gravado. | Implementada |
 | C10 | Um pedido gravado **entra no ranking de mais vendidos**. | Implementada |
-| C11 | Só é possível comprar se houver **estoque suficiente** de cada livro (ver a [spec do Estoque](../estoque/estoque.md)). | Planejada (etapa 5) |
+| C11 | Só é possível comprar se houver **estoque suficiente** de cada livro (ver a [spec do Estoque](../estoque/estoque.md)). | Planejada (etapa 4) |
 | C12 | Depois de gravado, o pedido publica o evento **`PedidoFeito`**. | Planejada (etapa 4) |
-| C13 | O pedido tem um **status**: começa como `aberto` e vai para `pago` ou `cancelado`. | Planejada (etapa 6) |
-| C14 | Um pedido **cancelado não pode ser pago**, e um pedido **pago não pode ser cancelado** (precisaria de estorno). | Planejada (etapa 3, regra no agregado; etapa 6, uso) |
+| C13 | O **cliente** é gravado na mesma transação do pedido e dos itens. Hoje ele é gravado antes, separado: se o pedido falhar, sobra um cliente sem pedido. | Planejada (etapa 3) |
 
 ## Cenários
 
@@ -117,11 +116,12 @@ Teste: `test_create_order_counts_in_best_sellers`
 **Então** o pedido é gravado
 **E** o evento `PedidoFeito` é publicado com o número do pedido, os livros, as quantidades e o total
 
-### C14: pedido cancelado não pode ser pago (planejado)
-**Dado** um pedido com status `cancelado`
-**Quando** o sistema tenta marcar o pedido como pago
-**Então** a operação é recusada com a mensagem "Pedido cancelado não pode ser pago"
-**E** o status continua `cancelado`
+### C13: falha no pedido não deixa cliente sobrando (planejado)
+**Dado** um carrinho válido
+**E** uma falha no banco ao gravar os itens do pedido (simulada no teste)
+**Quando** a cliente finaliza a compra
+**Então** a compra não é concluída
+**E** nenhum pedido, item ou cliente é gravado
 
 ## Fora do escopo
 

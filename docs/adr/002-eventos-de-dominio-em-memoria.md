@@ -5,13 +5,12 @@
 
 ## Contexto
 
-Com a [ADR 001](001-monolito-modular.md), a API passa a ser dividida em módulos. Alguns acontecimentos interessam a mais de um módulo:
+Com a [ADR 001](001-monolito-modular.md), a API passa a ser dividida em módulos, e cada módulo é o único que altera os próprios dados.
 
-- Quando um **pedido é feito**, o **Estoque** precisa diminuir a quantidade e **Pagamentos** precisa processar a cobrança.
-- Quando um **pagamento é aprovado**, **Pedidos** muda o status e **Relatórios** soma a venda.
-- Quando um **pagamento é recusado**, **Pedidos** cancela e o **Estoque** devolve os livros.
+Quando um **pedido é feito**, o **Estoque** precisa diminuir a quantidade dos livros vendidos. Há dois jeitos de fazer isso:
 
-Se o módulo Pedidos chamar cada um desses módulos diretamente, ele passa a depender de todos. A cada setor novo (por exemplo, um e-mail de confirmação), o código de Pedidos teria que mudar.
+- O módulo Pedidos **chama** o Estoque e manda diminuir. Pedidos passa a conhecer e a comandar as regras do Estoque, e cada funcionalidade nova que dependa de um pedido (por exemplo, um e-mail de confirmação) também entraria no código de Pedidos.
+- O módulo Pedidos **avisa** que o pedido foi feito, e o Estoque decide o que fazer com isso.
 
 ## Decisão
 
@@ -19,11 +18,9 @@ Usar **eventos de domínio**: fatos do negócio, com nome no passado, que um mó
 
 | Evento | Quem publica | Quem reage |
 |---|---|---|
-| `PedidoFeito` | Pedidos | Estoque (diminui a quantidade) e Pagamentos (processa a cobrança) |
-| `PagamentoAprovado` | Pagamentos | Pedidos (marca como pago) e Relatórios |
-| `PagamentoRecusado` | Pagamentos | Pedidos (cancela) e Estoque (devolve os livros) |
-| `LivroEsgotado` | Estoque | Catálogo e site (mostram "Esgotado") |
-| `LivroReabastecido` | Estoque | Catálogo e site (voltam a vender) |
+| `PedidoFeito` | Pedidos | Estoque (diminui a quantidade) |
+
+Só entra um evento novo quando existir um módulo que precise reagir a ele. Por isso não há, por enquanto, eventos de pagamento (o pagamento é simulado) nem de livro esgotado (o site já lê a quantidade pelo catálogo).
 
 O **barramento de eventos** é uma classe simples, **em memória**, dentro do próprio app:
 
@@ -52,12 +49,14 @@ O **barramento de eventos** é uma classe simples, **em memória**, dentro do pr
 
 **Positivas**
 
-- Os módulos ficam **desacoplados**: Pedidos não importa Estoque nem Pagamentos.
+- **Cada módulo altera só os próprios dados:** Pedidos apenas **pergunta** ao Estoque se há quantidade (leitura); quem diminui o estoque é o próprio Estoque, reagindo ao evento.
 - Um módulo novo só **se inscreve** nos eventos que lhe interessam, sem mudar quem publica.
 - A lista de eventos descreve **como a loja funciona**, na linguagem do negócio.
 - A interface `publicar` e `ao_receber` é a mesma de um broker real. Trocar por Kafka ou RabbitMQ no futuro muda a implementação do barramento, e não os módulos.
 
 **Negativas e riscos**
+
+- **Hoje há um só ouvinte.** Com um único módulo reagindo, o ganho em relação a uma chamada direta é pequeno. A escolha vale pela regra de cada módulo alterar só os próprios dados, e por deixar pronto o caminho para o próximo módulo que precise reagir a um pedido.
 
 - **Perda de eventos:** se o servidor cair entre salvar o pedido e entregar o evento, o evento se perde, porque fica só na memória.
   - **Hoje:** como a entrega é síncrona e acontece na mesma requisição, a janela é muito pequena, e o risco é aceito.

@@ -1,8 +1,8 @@
 # Spec: Estoque
 
 - **Módulo:** estoque
-- **Status:** Planejado para a etapa 5. Nada desta spec está implementado ainda.
-- **Depende de:** barramento de eventos (etapa 4) e o evento `PedidoFeito` ([spec do Checkout](../pedidos/checkout.md), regra C12)
+- **Status:** Planejado para a etapa 4. Nada desta spec está implementado ainda.
+- **Entrega junto:** o barramento de eventos e o evento `PedidoFeito` ([spec do Checkout](../pedidos/checkout.md), regra C12)
 
 > **Como ler esta spec.** As regras têm um código (E1, E2...). Os cenários usam o formato **Dado / Quando / Então**. Quando o módulo for implementado, cada cenário vai apontar para o teste que o verifica.
 
@@ -33,11 +33,10 @@ Para este módulo, um livro é só **um id e uma quantidade**. Título, autor, s
 | E4 | Antes de criar um pedido, o checkout **pergunta** ao Estoque se há quantidade suficiente de cada livro (**chamada direta**). Se faltar, o pedido é recusado. |
 | E5 | Quando o evento **`PedidoFeito`** chega, a quantidade de cada livro do pedido **diminui** (**reação a evento**). |
 | E6 | Se dois pedidos disputarem os últimos exemplares ao mesmo tempo, **só os que couberem no estoque são aceitos**. Nenhum livro é vendido além do que existe. |
-| E7 | Quando a quantidade de um livro chega a **0**, o Estoque publica **`LivroEsgotado`**. |
+| E7 | Quando a quantidade de um livro chega a **0**, o livro aparece como **esgotado** e não pode ser comprado. |
 | E8 | A administradora pode **repor** um livro, somando uma quantidade **maior que 0**. A rota é protegida pela chave de admin. |
-| E9 | Se a reposição tirar um livro de 0, o Estoque publica **`LivroReabastecido`**. |
+| E9 | Se a reposição tirar um livro de 0, ele volta a poder ser comprado. |
 | E10 | O catálogo público informa, para cada livro, se está **disponível** e quantas unidades restam. |
-| E11 | Quando o evento **`PagamentoRecusado`** chega, os livros do pedido **voltam para o estoque** (etapa 6). |
 
 ## Cenários
 
@@ -72,7 +71,6 @@ Para este módulo, um livro é só **um id e uma quantidade**. Título, autor, s
 **Dado** "Dom Casmurro" com 2 unidades
 **Quando** a cliente compra 2
 **Então** o estoque passa para 0
-**E** o evento `LivroEsgotado` é publicado para "Dom Casmurro"
 **E** o site mostra "Esgotado" na capa e desativa o botão "Adicionar ao carrinho"
 
 ### E8: reposição pela administradora
@@ -94,7 +92,6 @@ Para este módulo, um livro é só **um id e uma quantidade**. Título, autor, s
 **Dado** "Dom Casmurro" com 0 unidades (esgotado)
 **Quando** a administradora repõe 5
 **Então** o estoque passa para 5
-**E** o evento `LivroReabastecido` é publicado
 **E** o site volta a permitir a compra
 
 ### E10: o site mostra quantos restam
@@ -103,12 +100,6 @@ Para este módulo, um livro é só **um id e uma quantidade**. Título, autor, s
 **Então** o site mostra "Restam 3 unidades"
 
 Com mais de 3 unidades, o site não mostra o número.
-
-### E11: pagamento recusado devolve os livros (etapa 6)
-**Dado** um pedido de 2 "Dom Casmurro", e o estoque já diminuído de 5 para 3
-**Quando** o evento `PagamentoRecusado` chega para esse pedido
-**Então** o estoque volta para 5
-**E** o pedido fica com status `cancelado`
 
 ## Observações de implementação
 
@@ -129,5 +120,7 @@ Estas notas não são regras de negócio. Elas registram como as regras serão g
 ## Fora do escopo
 
 - Estoque em mais de um depósito.
+- Devolver livros ao estoque quando um pedido é cancelado: hoje não há cancelamento, porque o pagamento é simulado.
+- Eventos de livro esgotado ou reabastecido: nenhum módulo precisa reagir a eles, e o site já lê a quantidade pelo catálogo.
 - Reserva com prazo de validade (por exemplo, segurar o livro por 15 minutos no carrinho).
 - Avisar a cliente por e-mail quando um livro voltar.

@@ -7,7 +7,7 @@
 
 ## Contexto
 
-A Livraria começou como uma aplicação de terminal e cresceu: hoje tem uma API REST, um site, área do admin, checkout e previsão de vendas. O próximo passo inclui **estoque** e **pagamentos**, que precisam reagir ao que acontece nos pedidos.
+A Livraria começou como uma aplicação de terminal e cresceu: hoje tem uma API REST, um site, área do admin, checkout e previsão de vendas. O próximo passo é o **estoque**, que precisa reagir ao que acontece nos pedidos.
 
 Hoje toda a API fica em `main.py` e `database.py`. Qualquer rota pode ler e alterar qualquer tabela. Com mais funcionalidades, uma mudança numa parte pode quebrar outra sem que ninguém perceba.
 
@@ -22,7 +22,7 @@ Restrições do projeto:
 Organizar a API como um **monólito modular**:
 
 - **Um único app e um único deploy**, como hoje.
-- Por dentro, o código é dividido em **módulos** dentro de `modules/` (`catalogo`, `pedidos`, `estoque`, `pagamentos`, `relatorios`).
+- Por dentro, o código é dividido em **módulos** dentro de `modules/` (`catalogo`, `pedidos`, `estoque`, `relatorios`).
 - Cada módulo é um **bounded context** do DDD: tem o seu próprio modelo, as suas regras e as suas tabelas.
 - Cada módulo expõe uma **porta de entrada pública** (`api.py`). As partes internas (`domain.py`, `repository.py`) não podem ser importadas por outros módulos.
 - Essa regra é **verificada no CI** com o [import-linter](https://import-linter.readthedocs.io). Um import proibido faz o CI falhar.
@@ -33,7 +33,7 @@ Organizar a API como um **monólito modular**:
 ### Manter o monólito tradicional
 
 - **A favor:** não exige nenhum trabalho agora.
-- **Contra:** o acoplamento cresce a cada funcionalidade nova. Estoque e pagamentos teriam que ser chamados de dentro da rota de pedidos, e a rota passaria a conhecer todos os setores da loja.
+- **Contra:** o acoplamento cresce a cada funcionalidade nova. O estoque seria alterado de dentro da rota de pedidos, e cada funcionalidade nova também entraria nessa mesma rota.
 
 ### Microsserviços
 
@@ -54,7 +54,7 @@ Cada módulo seria um app separado, com o seu próprio deploy e o seu próprio b
 - Um deploy, um banco e custo zero, como hoje.
 - Cada módulo é pequeno e fácil de entender.
 - Uma mudança dentro de um módulo não quebra os outros, porque eles só dependem da `api.py`.
-- **Caminho para crescer:** se um módulo precisar escalar sozinho (por exemplo, Pagamentos), ele já está isolado. A chamada de função vira uma chamada HTTP, e o evento em memória vira uma mensagem numa fila.
+- **Caminho para crescer:** se um módulo precisar escalar sozinho (por exemplo, o Catálogo, que recebe a maior parte dos acessos), ele já está isolado. A chamada de função vira uma chamada HTTP, e o evento em memória vira uma mensagem numa fila.
 
 **Negativas**
 
