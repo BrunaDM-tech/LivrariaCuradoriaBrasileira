@@ -223,7 +223,7 @@ ANTHROPIC_API_KEY=sua_chave_da_anthropic
 O `docker-compose.yml` sobe dois serviços:
 
 - **`db`**: PostgreSQL 18, com o banco `livraria` e um volume (`pgdata`) para os dados não se perderem quando o container para;
-- **`api`**: a API, construída a partir do `Dockerfile` (imagem `python:3.14-slim`), na porta **8000**.
+- **`api`**: a API, construída a partir do `Dockerfile` (imagem `python:3.14-slim`), na porta **8000**. O app roda com um usuário comum (`appuser`), e não como `root`.
 
 **Pré-requisitos:** Docker Desktop aberto e o arquivo `.env` criado (veja acima).
 
