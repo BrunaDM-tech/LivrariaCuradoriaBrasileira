@@ -22,10 +22,12 @@ Restrições do projeto:
 Organizar a API como um **monólito modular**:
 
 - **Um único app e um único deploy**, como hoje.
-- Por dentro, o código é dividido em **módulos** dentro de `modules/` (`catalogo`, `pedidos`, `estoque`, `relatorios`).
+- Por dentro, o código é dividido em **módulos** dentro de `modules/` (`catalog`, `orders`, `stock`, `reports`).
 - Cada módulo é um **bounded context** do DDD: tem o seu próprio modelo, as suas regras e as suas tabelas.
 - Cada módulo expõe uma **porta de entrada pública** (`api.py`). As partes internas (`domain.py`, `repository.py`) não podem ser importadas por outros módulos.
-- Essa regra é **verificada no CI** com o [import-linter](https://import-linter.readthedocs.io). Um import proibido faz o CI falhar.
+- As dependências entre módulos têm **uma só direção**: por exemplo, `orders` pode usar `catalog` (para saber o preço de um livro), mas `catalog` nunca usa `orders`. Isso evita ciclos, em que um módulo depende do outro e vice-versa.
+- Essas regras são **verificadas no CI** com o [import-linter](https://import-linter.readthedocs.io) (arquivo `.importlinter`). Um import proibido faz o CI falhar.
+- Os nomes no código (pastas, classes e funções) ficam em **inglês**. Só o que a cliente vê (o site e as mensagens de erro da API) fica em português.
 - Quando um módulo precisa **avisar** os outros de que algo aconteceu, ele usa **eventos de domínio** (ver a [ADR 002](002-eventos-de-dominio-em-memoria.md)).
 
 ## Alternativas consideradas

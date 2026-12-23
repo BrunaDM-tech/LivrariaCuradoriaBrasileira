@@ -131,7 +131,16 @@ LivrariaCuradoriaBrasileira/
 │   ├── shop.js           # Detalhes do livro, sinopse, carrinho e finalizar compra
 │   └── admin.js          # Área do Admin (login, catálogo, cadastro, relatórios)
 ├── schemas.py            # Modelos Pydantic de livros, pedidos, relatórios e sinopse
-├── database.py           # Conexão com o PostgreSQL e todas as consultas SQL
+├── modules/              # Módulos (bounded contexts); cada um expõe só o api.py
+│   ├── catalog/
+│   │   ├── api.py        # Porta de entrada pública do catálogo
+│   │   ├── domain.py     # Book e os erros do catálogo
+│   │   └── repository.py # Consultas SQL da tabela livros
+│   └── orders/
+│       ├── api.py        # Por enquanto: o livro já foi vendido?
+│       └── repository.py
+├── .importlinter         # Regras de fronteira entre os módulos (verificadas no CI)
+├── database.py           # Conexão com o PostgreSQL e as consultas de pedidos, clientes e relatórios
 ├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
 ├── write_db.py           # Insere 5 livros iniciais se a tabela estiver vazia
 ├── seed_books.py         # Cadastra 20 livros pela API (usa ADMIN_API_KEY)
@@ -162,6 +171,8 @@ LivrariaCuradoriaBrasileira/
     ├── conftest.py          # Chave de teste e fixture admin_client
     ├── test_admin_auth.py   # Testes da chave das rotas de admin
     ├── test_api.py          # Testes das rotas de livros e /health
+    ├── test_architecture.py # Fronteiras entre módulos em main.py e app.py
+    ├── test_catalog_module.py # Testes do módulo de catálogo, sem HTTP
     ├── test_checkout.py     # Testes da criação de pedidos (POST /orders)
     ├── test_database_url.py # Testes do ajuste da DATABASE_URL
     ├── test_forecast.py     # Testes da previsão de vendas
@@ -519,6 +530,23 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_url_with_psycopg_driver_is_unchanged` | URL que já tem o driver não muda |
 | `test_only_the_prefix_is_replaced` | Só o começo da URL é trocado |
 
+**`tests/test_catalog_module.py`** (módulo de catálogo, chamado direto, sem HTTP):
+
+| Teste | O que verifica |
+|---|---|
+| `test_min_price_greater_than_max_raises` | Preço mínimo maior que o máximo gera `InvalidPriceRange` |
+| `test_unknown_book_raises_not_found` | Id inexistente gera `BookNotFound` |
+| `test_update_and_remove_unknown_book_raise_not_found` | Atualizar ou remover um id inexistente gera `BookNotFound` |
+| `test_create_get_update_and_remove` | Cria, busca, atualiza e remove um livro pelo módulo |
+| `test_genre_search_is_partial_but_genre_list_is_exact` | A busca da API aceita parte do gênero; a lista do terminal exige o gênero exato |
+| `test_terminal_cart_book_keeps_the_id` | O livro filtrado no terminal mantém o id, para o pedido poder ser gravado |
+
+**`tests/test_architecture.py`** (fronteiras entre módulos):
+
+| Teste | O que verifica |
+|---|---|
+| `test_scripts_use_only_the_public_api_of_modules` | `main.py` e `app.py` só usam o `api.py` de cada módulo, nunca `domain.py` nem `repository.py` |
+
 **`tests/test_site.py`** (site):
 
 | Teste | O que verifica |
@@ -552,6 +580,12 @@ python create_db.py
 python -m pytest -v
 ```
 
+**Para verificar as fronteiras entre os módulos** (as regras ficam no arquivo [`.importlinter`](.importlinter)):
+
+```powershell
+lint-imports
+```
+
 > O `$env:DATABASE_URL` tem prioridade sobre o `.env`, porque o `load_dotenv` não sobrescreve variáveis que já existem. Use `python -m pytest` em vez de só `pytest`: assim a pasta do projeto entra no caminho do Python e o `from main import app` funciona.
 
 Os testes usam o PostgreSQL da sua máquina, não o do Docker, porque o `docker-compose.yml` não expõe a porta do banco.
@@ -563,6 +597,7 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda os testes
 1. sobe um PostgreSQL 18 como serviço, já com o banco `livraria_test`;
 2. instala o Python 3.14 e as dependências do `requirements.txt`;
 3. cria as tabelas com `python create_db.py`;
-4. roda `python -m pytest -v`.
+4. roda `python -m pytest -v`;
+5. roda `lint-imports`, que falha se um módulo usar as partes internas de outro ou se o catálogo passar a depender de pedidos.
 
 O resultado aparece na aba **Actions** do repositório e no próprio pull request. A `main` é protegida: o merge só é liberado quando os testes passam. Não é preciso configurar nenhum segredo: o banco do CI é descartável e usa uma senha fixa só para os testes.

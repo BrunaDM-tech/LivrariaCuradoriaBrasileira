@@ -72,21 +72,28 @@ flowchart TB
 
 **Pergunta que responde:** como a API é organizada por dentro?
 
-### Hoje
+### Hoje (depois da etapa 2)
 
-A API é um **monólito tradicional**: as rotas ficam todas em `main.py` e acessam o banco por funções em `database.py`. Funciona bem para o tamanho atual, mas nada impede que uma parte do código mexa nos dados de outra.
+O **catálogo** já é um módulo: as rotas de livros chamam `modules/catalog/api.py`, e só esse módulo lê a tabela `livros`. Pedidos, clientes e relatórios ainda ficam em `main.py` e `database.py`, e passam para módulos nas próximas etapas.
 
 ```mermaid
 flowchart LR
-    main["main.py<br/>todas as rotas"]
-    database["database.py<br/>todas as consultas SQL"]
-    schemas["schemas.py<br/>validação (Pydantic)"]
+    main["main.py<br/>rotas"]
+    app["app.py<br/>terminal"]
+    catalog["modules/catalog/<br/>livros"]
+    orders["modules/orders/<br/>o livro já foi vendido?"]
+    database["database.py<br/>conexão, pedidos,<br/>clientes e relatórios"]
     ml["ml_forecast/<br/>previsão e sinopse"]
     db[("PostgreSQL")]
 
-    main --> schemas
+    main --> catalog
+    main --> orders
     main --> database
     main --> ml
+    app --> catalog
+    app --> database
+    catalog --> db
+    orders --> db
     database --> db
 ```
 
@@ -105,21 +112,21 @@ flowchart TB
     rotas["<b>Rotas FastAPI</b><br/>camada fina, sem regras de negócio"]
 
     subgraph modulos["modules/"]
-        catalogo["<b>catalogo</b><br/>Livros, gêneros e preço atual"]
-        pedidos["<b>pedidos</b><br/>Agregado Pedido, itens e<br/>preço do momento da compra"]
-        estoque["<b>estoque</b><br/>Quantidade disponível<br/>de cada livro"]
-        relatorios["<b>relatorios</b><br/>Mais vendidos e<br/>previsão de vendas"]
+        catalog["<b>catalog</b><br/>Livros, gêneros e preço atual"]
+        orders["<b>orders</b><br/>Agregado Order, itens e<br/>preço do momento da compra"]
+        stock["<b>stock</b><br/>Quantidade disponível<br/>de cada livro"]
+        reports["<b>reports</b><br/>Mais vendidos e<br/>previsão de vendas"]
     end
 
     db[("PostgreSQL<br/>cada módulo com as suas tabelas")]
 
-    rotas --> catalogo
-    rotas --> pedidos
-    rotas --> estoque
-    rotas --> relatorios
+    rotas --> catalog
+    rotas --> orders
+    rotas --> stock
+    rotas --> reports
 
-    pedidos -->|"Quanto custa este livro?"| catalogo
-    pedidos -->|"Tem estoque suficiente?"| estoque
+    orders -->|"Quanto custa este livro?"| catalog
+    orders -->|"Tem estoque suficiente?"| stock
 
     modulos --> db
 ```
@@ -132,25 +139,26 @@ Usados quando **outro módulo precisa reagir** a algo que aconteceu, sem que que
 sequenceDiagram
     autonumber
     participant C as Cliente (site)
-    participant P as pedidos
-    participant E as estoque
+    participant P as orders
+    participant E as stock
     participant B as Barramento de eventos
 
     C->>P: finaliza a compra
     P->>E: tem estoque suficiente? (chamada direta)
     E-->>P: sim
     Note over P: grava o pedido
-    P->>B: publica PedidoFeito
-    B->>E: PedidoFeito
+    P->>B: publica OrderPlaced
+    B->>E: OrderPlaced
     Note over E: diminui a quantidade<br/>(mesma transação do pedido)
     P-->>C: 201, número do pedido
 ```
 
-Os dois jeitos aparecem na mesma compra: o pedido **pergunta** ao estoque antes (chamada direta) e **avisa** depois (evento). Quem diminui a quantidade é o próprio Estoque. Hoje só ele ouve `PedidoFeito`; se um dia existir, por exemplo, um e-mail de confirmação, ele se inscreve no mesmo evento e nenhuma linha de pedidos muda.
+Os dois jeitos aparecem na mesma compra: o pedido **pergunta** ao estoque antes (chamada direta) e **avisa** depois (evento). Quem diminui a quantidade é o próprio Estoque. Hoje só ele ouve `OrderPlaced`; se um dia existir, por exemplo, um e-mail de confirmação, ele se inscreve no mesmo evento e nenhuma linha de pedidos muda.
 
 ### Regras entre os módulos
 
 1. Um módulo só usa outro pela **porta de entrada pública** dele (`api.py`), nunca pelas partes internas (`repository.py`, `domain.py`).
 2. Um módulo **não lê as tabelas de outro módulo**.
-3. Um agregado se refere a outro **só pelo id** (o item do pedido guarda `livro_id`, e não o livro inteiro).
-4. A regra 1 é verificada no CI por um teste de arquitetura (import-linter, na etapa 2).
+3. As dependências têm **uma só direção**: `orders` pode usar `catalog`, mas `catalog` nunca usa `orders`.
+4. Um agregado se refere a outro **só pelo id** (o item do pedido guarda o id do livro, e não o livro inteiro).
+5. As regras 1 e 3 são verificadas no CI pelo import-linter (`.importlinter`). Para `main.py` e `app.py`, que não são pacotes, quem verifica é `tests/test_architecture.py`.

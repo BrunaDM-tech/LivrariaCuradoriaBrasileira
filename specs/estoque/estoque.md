@@ -2,7 +2,7 @@
 
 - **Módulo:** estoque
 - **Status:** Planejado para a etapa 4. Nada desta spec está implementado ainda.
-- **Entrega junto:** o barramento de eventos e o evento `PedidoFeito` ([spec do Checkout](../pedidos/checkout.md), regra C12)
+- **Entrega junto:** o barramento de eventos e o evento `OrderPlaced` ([spec do Checkout](../pedidos/checkout.md), regra C12)
 
 > **Como ler esta spec.** As regras têm um código (E1, E2...). Os cenários usam o formato **Dado / Quando / Então**. Quando o módulo for implementado, cada cenário vai apontar para o teste que o verifica.
 
@@ -20,8 +20,8 @@ Para este módulo, um livro é só **um id e uma quantidade**. Título, autor, s
 
 | Campo | Significado |
 |---|---|
-| `livro_id` | O mesmo id do livro no Catálogo |
-| `quantidade` | Exemplares disponíveis (nunca negativo) |
+| `book_id` | O mesmo id do livro no Catálogo |
+| `quantity` | Exemplares disponíveis (nunca negativo) |
 
 ## Regras
 
@@ -31,7 +31,7 @@ Para este módulo, um livro é só **um id e uma quantidade**. Título, autor, s
 | E2 | Todo livro do catálogo tem um registro de estoque. Um livro novo começa com a quantidade informada pela administradora no cadastro (0 se não informar). |
 | E3 | Os livros que **já existem** quando o módulo for criado começam com **10 unidades**. |
 | E4 | Antes de criar um pedido, o checkout **pergunta** ao Estoque se há quantidade suficiente de cada livro (**chamada direta**). Se faltar, o pedido é recusado. |
-| E5 | Quando o evento **`PedidoFeito`** chega, a quantidade de cada livro do pedido **diminui** (**reação a evento**). |
+| E5 | Quando o evento **`OrderPlaced`** chega, a quantidade de cada livro do pedido **diminui** (**reação a evento**). |
 | E6 | Se dois pedidos disputarem os últimos exemplares ao mesmo tempo, **só os que couberem no estoque são aceitos**. Nenhum livro é vendido além do que existe. |
 | E7 | Quando a quantidade de um livro chega a **0**, o livro aparece como **esgotado** e não pode ser comprado. |
 | E8 | A administradora pode **repor** um livro, somando uma quantidade **maior que 0**. A rota é protegida pela chave de admin. |
@@ -105,17 +105,17 @@ Com mais de 3 unidades, o site não mostra o número.
 
 Estas notas não são regras de negócio. Elas registram como as regras serão garantidas no código.
 
-- **Chamada direta e evento (E4 e E5).** Conferir o estoque é uma **pergunta**, que precisa de resposta antes de criar o pedido. Diminuir o estoque é uma **reação** ao pedido feito. Por isso a primeira é uma chamada à `estoque.api` e a segunda é um ouvinte de `PedidoFeito`. A decisão está na [ADR 002](../../docs/adr/002-eventos-de-dominio-em-memoria.md).
+- **Chamada direta e evento (E4 e E5).** Conferir o estoque é uma **pergunta**, que precisa de resposta antes de criar o pedido. Diminuir o estoque é uma **reação** ao pedido feito. Por isso a primeira é uma chamada a `modules/stock/api.py` e a segunda é um ouvinte de `OrderPlaced`. A decisão está na [ADR 002](../../docs/adr/002-eventos-de-dominio-em-memoria.md).
 - **Concorrência (E6).** Conferir antes não basta: entre a conferência e a baixa, outra cliente pode comprar o mesmo livro. A baixa usa uma atualização atômica no banco:
 
   ```sql
-  UPDATE estoque
-     SET quantidade = quantidade - :qtd
-   WHERE livro_id = :id AND quantidade >= :qtd
+  UPDATE stock
+     SET quantity = quantity - :quantity
+   WHERE book_id = :book_id AND quantity >= :quantity
   ```
 
   Se nenhuma linha for alterada, não havia estoque, e o pedido é desfeito. Para isso, o pedido e a baixa rodam na **mesma transação**: o barramento é síncrono e o ouvinte do Estoque usa a transação aberta pelo checkout.
-- **Banco no Render (E3).** A tabela `estoque` e a carga inicial de 10 unidades por livro precisam rodar também no banco de produção, por um script de migração.
+- **Banco no Render (E3).** A tabela `stock` e a carga inicial de 10 unidades por livro precisam rodar também no banco de produção, por um script de migração.
 
 ## Fora do escopo
 

@@ -32,7 +32,7 @@ O **pagamento é simulado**: o site mostra a forma escolhida (cartão de crédit
 | C9 | O pedido e os itens são gravados **juntos**, numa única transação. Se algo falhar, nada é gravado. | Implementada |
 | C10 | Um pedido gravado **entra no ranking de mais vendidos**. | Implementada |
 | C11 | Só é possível comprar se houver **estoque suficiente** de cada livro (ver a [spec do Estoque](../estoque/estoque.md)). | Planejada (etapa 4) |
-| C12 | Depois de gravado, o pedido publica o evento **`PedidoFeito`**. | Planejada (etapa 4) |
+| C12 | Depois de gravado, o pedido publica o evento **`OrderPlaced`**. | Planejada (etapa 4) |
 | C13 | O **cliente** é gravado na mesma transação do pedido e dos itens. Hoje ele é gravado antes, separado: se o pedido falhar, sobra um cliente sem pedido. | Planejada (etapa 3) |
 
 ## Cenários
@@ -114,7 +114,7 @@ Teste: `test_create_order_counts_in_best_sellers`
 **Dado** um carrinho válido, com estoque suficiente
 **Quando** a cliente finaliza a compra
 **Então** o pedido é gravado
-**E** o evento `PedidoFeito` é publicado com o número do pedido, os livros, as quantidades e o total
+**E** o evento `OrderPlaced` é publicado com o número do pedido, os livros, as quantidades e o total
 
 ### C13: falha no pedido não deixa cliente sobrando (planejado)
 **Dado** um carrinho válido
