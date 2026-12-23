@@ -26,6 +26,17 @@ O projeto começou com um catálogo em JSON, passou para SQLite e hoje usa **Pos
 
 ---
 
+## Arquitetura
+
+O projeto está sendo reestruturado, em etapas pequenas, para um **monólito modular** com **DDD** (Domain-Driven Design), e cada funcionalidade nova começa por uma **especificação** (Spec-Driven Development).
+
+- [Documentação de arquitetura e plano das etapas](docs/README.md)
+- [Diagramas C4](docs/arquitetura-c4.md): contexto, containers e componentes
+- Decisões de arquitetura (ADRs): [001, monólito modular](docs/adr/001-monolito-modular.md) e [002, eventos de domínio em memória](docs/adr/002-eventos-de-dominio-em-memoria.md)
+- Specs: [checkout](specs/pedidos/checkout.md) e [estoque](specs/estoque/estoque.md)
+
+---
+
 ## Funcionalidades
 
 ### Site (`site/`)
@@ -133,6 +144,13 @@ LivrariaCuradoriaBrasileira/
 ├── ml_forecast/
 │   ├── forecast.py       # Previsão de vendas com regressão linear
 │   └── synopsis.py       # Sinopse gerada com a API da Anthropic
+├── docs/
+│   ├── README.md         # Índice da arquitetura e plano das etapas
+│   ├── arquitetura-c4.md # Diagramas C4 (contexto, containers e componentes)
+│   └── adr/              # Decisões de arquitetura (ADRs 001 e 002)
+├── specs/
+│   ├── pedidos/checkout.md  # Regras e cenários do checkout
+│   └── estoque/estoque.md   # Regras e cenários do estoque (planejado)
 ├── Dockerfile            # Imagem da API
 ├── docker-compose.yml    # Serviços api + db (PostgreSQL)
 ├── .dockerignore
