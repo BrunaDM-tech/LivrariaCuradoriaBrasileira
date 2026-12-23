@@ -1,9 +1,10 @@
-from database import (
-    list_books_by_genre,
-    list_books_by_max_price,
-    list_books_by_min_price,
-)
 from models.catalog.book import Book
+from modules.catalog import api as catalog
+
+
+def to_cart_book(book):
+    # Keep the id: placing the order needs it to save each item
+    return Book(book.title, book.price, book.author, book.genre, book.id)
 
 
 class Bookstore:
@@ -28,13 +29,13 @@ class Bookstore:
     def list_books_by_genre(self, genre):
         print(f'\nLivros do gênero {genre}:')
         print('=' * 50)
-        rows = list_books_by_genre(genre)
+        rows = catalog.list_books_by_genre(genre)
         found = []
         if not rows:
             print(f'Nenhum livro encontrado no gênero "{genre}".')
             return found
-        for i, (book_id, title, author, price, genre_db) in enumerate(rows, start=1):
-            book = Book(title, price, author, genre_db)
+        for i, row in enumerate(rows, start=1):
+            book = to_cart_book(row)
             print(f'  {i}. Título: {book._title}')
             print(f'     Autor:  {book.author}')
             print(f'     Preço:  R${book._price:.2f}')
@@ -45,13 +46,13 @@ class Bookstore:
     def filter_by_price(self, max_price):
         print(f'\nLivros até R${max_price:.2f}:')
         print('=' * 50)
-        rows = list_books_by_max_price(max_price)
+        rows = catalog.search_books(max_price=max_price)
         found = []
         if not rows:
             print(f'Nenhum livro encontrado até R${max_price:.2f}.')
             return found
-        for i, (book_id, title, author, price, genre) in enumerate(rows, start=1):
-            book = Book(title, price, author, genre)
+        for i, row in enumerate(rows, start=1):
+            book = to_cart_book(row)
             print(f'  {i}. Título: {book._title}')
             print(f'     Autor:  {book.author}')
             print(f'     Preço:  R${book._price:.2f}')
@@ -62,13 +63,13 @@ class Bookstore:
     def filter_by_min_price(self, min_price):
         print(f'\nLivros a partir de R${min_price:.2f}:')
         print('=' * 50)
-        rows = list_books_by_min_price(min_price)
+        rows = catalog.search_books(min_price=min_price)
         found = []
         if not rows:
             print(f'Nenhum livro encontrado a partir de R${min_price:.2f}.')
             return found
-        for i, (book_id, title, author, price, genre) in enumerate(rows, start=1):
-            book = Book(title, price, author, genre)
+        for i, row in enumerate(rows, start=1):
+            book = to_cart_book(row)
             print(f'  {i}. Título: {book._title}')
             print(f'     Autor:  {book.author}')
             print(f'     Preço:  R${book._price:.2f}')

@@ -18,14 +18,14 @@ Usar **eventos de domínio**: fatos do negócio, com nome no passado, que um mó
 
 | Evento | Quem publica | Quem reage |
 |---|---|---|
-| `PedidoFeito` | Pedidos | Estoque (diminui a quantidade) |
+| `OrderPlaced` | Pedidos | Estoque (diminui a quantidade) |
 
 Só entra um evento novo quando existir um módulo que precise reagir a ele. Por isso não há, por enquanto, eventos de pagamento (o pagamento é simulado) nem de livro esgotado (o site já lê a quantidade pelo catálogo).
 
 O **barramento de eventos** é uma classe simples, **em memória**, dentro do próprio app:
 
-- `publicar(evento)` entrega o evento a todas as funções inscritas naquele tipo.
-- `ao_receber(TipoDeEvento)` inscreve uma função para ser chamada.
+- `publish(event)` entrega o evento a todas as funções inscritas naquele tipo.
+- `subscribe(EventType)` inscreve uma função para ser chamada.
 - A entrega é **síncrona**: as funções inscritas rodam na mesma requisição, logo depois da publicação.
 
 ### Quando usar evento e quando usar chamada direta
@@ -52,7 +52,7 @@ O **barramento de eventos** é uma classe simples, **em memória**, dentro do pr
 - **Cada módulo altera só os próprios dados:** Pedidos apenas **pergunta** ao Estoque se há quantidade (leitura); quem diminui o estoque é o próprio Estoque, reagindo ao evento.
 - Um módulo novo só **se inscreve** nos eventos que lhe interessam, sem mudar quem publica.
 - A lista de eventos descreve **como a loja funciona**, na linguagem do negócio.
-- A interface `publicar` e `ao_receber` é a mesma de um broker real. Trocar por Kafka ou RabbitMQ no futuro muda a implementação do barramento, e não os módulos.
+- A interface `publish` e `subscribe` é a mesma de um broker real. Trocar por Kafka ou RabbitMQ no futuro muda a implementação do barramento, e não os módulos.
 
 **Negativas e riscos**
 
