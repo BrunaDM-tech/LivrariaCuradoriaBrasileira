@@ -46,7 +46,7 @@ flowchart TB
             api["<b>API REST</b><br/>Python + FastAPI<br/>Regras de negócio e rotas"]
             site["<b>Site</b><br/>HTML, CSS e JavaScript<br/>servido pela própria API em /site"]
         end
-        db[("<b>PostgreSQL</b><br/>Livros, clientes,<br/>pedidos e itens")]
+        db[("<b>PostgreSQL</b><br/>Livros, estoque, clientes,<br/>pedidos e itens")]
     end
 
     terminal["<b>Aplicação de terminal</b><br/>app.py<br/>Cliente e admin pelo terminal"]
@@ -72,9 +72,13 @@ flowchart TB
 
 **Pergunta que responde:** como a API é organizada por dentro?
 
-### Hoje (depois da etapa 3)
+### Hoje (depois da etapa 4)
 
-O **catálogo** e os **pedidos** já são módulos. As rotas chamam só o `api.py` de cada um. O módulo de pedidos pergunta o preço ao catálogo e grava o cliente, o pedido e os itens numa transação só. O relatório de mais vendidos ainda fica em `database.py`. Para mostrar o título de cada item, a leitura de um pedido ainda faz JOIN com a tabela `livros`, do catálogo.
+O **catálogo**, os **pedidos** e o **estoque** são módulos, e as rotas chamam só o `api.py` de cada um.
+
+- **Antes de gravar**, o módulo de pedidos pergunta o preço ao catálogo e a quantidade ao estoque.
+- **Depois de gravar**, ele publica `OrderPlaced` no barramento, e o estoque dá baixa na mesma transação.
+- **Ainda fora dos módulos:** o relatório de mais vendidos continua em `database.py`. Para mostrar o título de cada item, a leitura de um pedido ainda faz JOIN com a tabela `livros`, do catálogo.
 
 ```mermaid
 flowchart LR
@@ -82,21 +86,31 @@ flowchart LR
     app["app.py<br/>terminal"]
     catalog["modules/catalog/<br/>livros"]
     orders["modules/orders/<br/>agregado Order e Money"]
+    stock["modules/stock/<br/>quantidade de cada livro"]
+    events["modules/shared/events.py<br/>barramento e OrderPlaced"]
     database["database.py<br/>conexão e<br/>mais vendidos"]
     ml["ml_forecast/<br/>previsão e sinopse"]
     db[("PostgreSQL")]
 
     main --> catalog
     main --> orders
+    main --> stock
     main --> database
     main --> ml
     app --> catalog
     app --> orders
+    app --> stock
     orders -->|preço do livro| catalog
+    orders -->|tem estoque?| stock
+    orders -->|publica OrderPlaced| events
+    events -.->|entrega OrderPlaced| stock
     catalog --> db
     orders --> db
+    stock --> db
     database --> db
 ```
+
+A seta tracejada é a entrega do evento: o estoque se inscreve em `OrderPlaced` e o barramento o chama. No código, quem importa é o estoque (`stock → events`), e nunca o contrário; por isso o estoque não depende dos pedidos.
 
 ### Meta (depois da reestruturação)
 
@@ -160,6 +174,6 @@ Os dois jeitos aparecem na mesma compra: o pedido **pergunta** ao estoque antes 
 
 1. Um módulo só usa outro pela **porta de entrada pública** dele (`api.py`), nunca pelas partes internas (`repository.py`, `domain.py`).
 2. Um módulo **não lê as tabelas de outro módulo**.
-3. As dependências têm **uma só direção**: `orders` pode usar `catalog`, mas `catalog` nunca usa `orders`.
+3. As dependências têm **uma só direção**: `orders` pode usar `catalog` e `stock`, mas nenhum dos dois usa `orders`. Todos podem usar `shared`, que não usa nenhum módulo.
 4. Um agregado se refere a outro **só pelo id** (o item do pedido guarda o id do livro, e não o livro inteiro).
 5. As regras 1 e 3 são verificadas no CI pelo import-linter (`.importlinter`). Para `main.py` e `app.py`, que não são pacotes, quem verifica é `tests/test_architecture.py`.

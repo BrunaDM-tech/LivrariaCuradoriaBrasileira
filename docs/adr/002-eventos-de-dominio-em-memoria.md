@@ -22,11 +22,12 @@ Usar **eventos de domínio**: fatos do negócio, com nome no passado, que um mó
 
 Só entra um evento novo quando existir um módulo que precise reagir a ele. Por isso não há, por enquanto, eventos de pagamento (o pagamento é simulado) nem de livro esgotado (o site já lê a quantidade pelo catálogo).
 
-O **barramento de eventos** é uma classe simples, **em memória**, dentro do próprio app:
+O **barramento de eventos** é um código simples, **em memória**, dentro do próprio app ([`modules/shared/events.py`](../../modules/shared/events.py)):
 
-- `publish(event)` entrega o evento a todas as funções inscritas naquele tipo.
-- `subscribe(EventType)` inscreve uma função para ser chamada.
-- A entrega é **síncrona**: as funções inscritas rodam na mesma requisição, logo depois da publicação.
+- `subscribe(EventType, handler)` inscreve uma função para ser chamada.
+- `publish(event, tx)` entrega o evento a todas as funções inscritas naquele tipo, junto com a transação aberta por quem publicou.
+- A entrega é **síncrona**: as funções inscritas rodam na mesma requisição, antes de `publish` terminar.
+- Os eventos ficam no próprio `modules/shared/events.py`, e não no módulo que publica. Assim quem reage não precisa importar quem publicou: o Estoque ouve `OrderPlaced` sem depender de Pedidos.
 
 ### Quando usar evento e quando usar chamada direta
 
