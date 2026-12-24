@@ -24,7 +24,9 @@ const fields = {
   author: document.querySelector("#book-author"),
   genre: document.querySelector("#book-genre"),
   price: document.querySelector("#book-price"),
+  stock: document.querySelector("#book-stock"),
 };
+const stockField = document.querySelector("#book-stock-field");
 
 let editingId = null;
 let pendingBook = null;
@@ -125,6 +127,7 @@ function openPanel() {
 
 const TAB_LOADERS = {
   catalog: loadCatalog,
+  stock: loadStock,
   "new-book": () => fields.title.focus(),
   forecast: loadForecast,
   "best-sellers": loadBestSellers,
@@ -202,6 +205,66 @@ async function removeBook(book) {
   }
 }
 
+/* ---------- Stock: see and restock (E8, E9) ---------- */
+
+async function loadStock() {
+  const rows = document.querySelector("#stock-rows");
+  const response = await fetch("/books");
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const catalog = await response.json();
+  // Sold-out books first, then the ones with fewer copies
+  catalog.sort((a, b) => a.stock - b.stock || a.title.localeCompare(b.title, "pt-BR"));
+
+  rows.replaceChildren(...catalog.map((book) => {
+    const row = createElement("tr");
+    const form = createElement("form", "restock-form");
+    const amount = createElement("input");
+    const submit = createElement("button", "link-button", "Repor");
+    amount.type = "number";
+    amount.min = "1";
+    amount.step = "1";
+    amount.required = true;
+    amount.inputMode = "numeric";
+    amount.setAttribute("aria-label", `Exemplares a repor de ${book.title}`);
+    submit.type = "submit";
+    form.append(amount, submit);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      restock(book, Number(amount.value));
+    });
+
+    const quantity = createElement("td", "num", book.available ? String(book.stock) : "0 · esgotado");
+    if (!book.available) quantity.classList.add("error");
+    const cell = createElement("td");
+    cell.append(form);
+    row.append(createElement("td", "", book.title), createElement("td", "", book.author), quantity, cell);
+    return row;
+  }));
+}
+
+async function restock(book, amount) {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    showNotice("A reposição precisa ser um número inteiro maior que 0.");
+    return;
+  }
+  try {
+    const response = await adminFetch(`/stock/${book.id}/restock`, {
+      method: "POST",
+      body: JSON.stringify({ quantity: amount }),
+    });
+    if (!response.ok) {
+      showNotice(await errorMessage(response));
+      return;
+    }
+    const stock = await response.json();
+    await loadStock();
+    showNotice(`"${book.title}" agora tem ${stock.quantity} ${stock.quantity === 1 ? "exemplar" : "exemplares"}.`);
+    loadBooks();
+  } catch (error) {
+    if (!(error instanceof AuthError)) showNotice("Não foi possível repor. Tente de novo.");
+  }
+}
+
 /* ---------- New book / edit book, with a confirmation step ---------- */
 
 function startEdit(book) {
@@ -213,6 +276,8 @@ function startEdit(book) {
   showTab("new-book");
   bookFormTitle.textContent = `Editar livro #${book.id}`;
   cancelEditButton.hidden = false;
+  // The stock changes in the Estoque tab, never by editing the book
+  stockField.hidden = true;
 }
 
 function resetBookForm() {
@@ -221,6 +286,7 @@ function resetBookForm() {
   bookForm.reset();
   bookFormTitle.textContent = "Cadastrar livro";
   cancelEditButton.hidden = true;
+  stockField.hidden = false;
   bookError.hidden = true;
   bookConfirm.hidden = true;
   bookForm.hidden = false;
@@ -236,9 +302,17 @@ bookForm.addEventListener("submit", (event) => {
     genre: fields.genre.value.trim(),
     price: Number(fields.price.value),
   };
+  const creating = editingId === null;
+  // E2: an empty field means 0 copies
+  if (creating) book.stock = fields.stock.value === "" ? 0 : Number(fields.stock.value);
 
   if (!book.title || !book.author || !book.genre || !(book.price > 0)) {
     bookError.textContent = "Preencha todos os campos e use um preço maior que zero.";
+    bookError.hidden = false;
+    return;
+  }
+  if (creating && !(Number.isInteger(book.stock) && book.stock >= 0)) {
+    bookError.textContent = "O estoque inicial precisa ser um número inteiro, 0 ou mais.";
     bookError.hidden = false;
     return;
   }
@@ -252,6 +326,9 @@ bookForm.addEventListener("submit", (event) => {
     createElement("dt", "", "Gênero"), createElement("dd", "", book.genre),
     createElement("dt", "", "Preço"), createElement("dd", "", currency.format(book.price)),
   );
+  if (creating) {
+    summary.append(createElement("dt", "", "Estoque inicial"), createElement("dd", "", String(book.stock)));
+  }
   bookForm.hidden = true;
   bookConfirm.hidden = false;
 });

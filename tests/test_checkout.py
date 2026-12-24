@@ -10,8 +10,8 @@ client = TestClient(app)
 
 @pytest.fixture
 def books(admin_client):
-    book_a = admin_client.post("/books", json={"title": "Checkout Book A", "author": "Author A", "price": 20.0, "genre": "Romance"}).json()
-    book_b = admin_client.post("/books", json={"title": "Checkout Book B", "author": "Author B", "price": 15.5, "genre": "Poetry"}).json()
+    book_a = admin_client.post("/books", json={"title": "Checkout Book A", "author": "Author A", "price": 20.0, "genre": "Romance", "stock": 10}).json()
+    book_b = admin_client.post("/books", json={"title": "Checkout Book B", "author": "Author B", "price": 15.5, "genre": "Poetry", "stock": 10}).json()
     created_orders = []
 
     yield {"book_a": book_a, "book_b": book_b, "orders": created_orders}

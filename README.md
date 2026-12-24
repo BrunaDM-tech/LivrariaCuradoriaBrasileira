@@ -45,11 +45,13 @@ O projeto está sendo reestruturado, em etapas pequenas, para um **monólito mod
 - Buscar por **título ou autor**, sem diferenciar maiúsculas nem acentos.
 - Filtrar por **gênero**, **preço mínimo** e **preço máximo**. Os filtros funcionam juntos, e um campo vazio quer dizer "sem limite".
 - Tocar num livro abre os **detalhes**: autor, gênero, preço e a **sinopse por IA** (sem `ANTHROPIC_API_KEY` no servidor, aparece "Sinopse indisponível no momento.").
-- **Carrinho** (botão 🛒 no topo): adicionar livros, mudar a quantidade e ver o total. Ele fica guardado no navegador (`localStorage`), então não some ao recarregar a página.
-- **Finalizar compra**: nome, e-mail e forma de pagamento (cartão de crédito, PIX ou boleto). O pedido é gravado pela rota `POST /orders` e o número aparece na confirmação. O pagamento é **simulado**.
+- **Estoque na vitrine**: um livro sem exemplares aparece como **Esgotado** e não pode ir para o carrinho. Com 3 unidades ou menos, aparece "Restam N unidades".
+- **Carrinho** (botão 🛒 no topo): adicionar livros, mudar a quantidade (até o que há em estoque) e ver o total. Ele fica guardado no navegador (`localStorage`), então não some ao recarregar a página.
+- **Finalizar compra**: nome, e-mail e forma de pagamento (cartão de crédito, PIX ou boleto). O pedido é gravado pela rota `POST /orders` e o número aparece na confirmação. Se o estoque acabou enquanto a cliente comprava, aparece "Estoque insuficiente para *título*". O pagamento é **simulado**.
 - **Área do Admin** (link 🔒 no topo, endereço `/#admin`), protegida pela `ADMIN_API_KEY`:
   - **Catálogo** com **editar** e **remover** livro (livro já vendido não pode ser removido);
-  - **Cadastrar livro**, com a tela "Confira os dados" antes de salvar;
+  - **Estoque**: a quantidade de cada livro (os esgotados primeiro) e um campo para **repor** exemplares;
+  - **Cadastrar livro**, com o estoque inicial e a tela "Confira os dados" antes de salvar;
   - **Previsão de vendas** em gráfico de barras (histórico simulado);
   - **Mais vendidos** (vendas reais);
   - **Consultar pedido** pelo número.
@@ -61,16 +63,17 @@ As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas ao
 
 ### API REST (`main.py`)
 
-- Listar todos os livros do catálogo.
+- Listar todos os livros do catálogo, cada um com o **estoque** (`stock`) e se está **disponível** (`available`).
 - Filtrar livros por **gênero** e por **título** (busca parcial, sem diferenciar maiúsculas de minúsculas).
 - Filtrar por **preço mínimo** e/ou **preço máximo**. Se o mínimo for maior que o máximo, a API responde `400`.
 - Buscar um livro pelo **id**, com resposta `404` quando ele não existe.
-- **Cadastrar** um livro. O Pydantic valida os dados: título, autor e gênero não podem ser vazios e o preço precisa ser maior que zero (senão a resposta é `422`).
+- **Cadastrar** um livro, com o estoque inicial (0 se não for informado). O Pydantic valida os dados: título, autor e gênero não podem ser vazios, o preço precisa ser maior que zero e o estoque não pode ser negativo (senão a resposta é `422`).
+- **Repor o estoque** de um livro, somando uma quantidade maior que zero (rota de admin).
 - **Atualizar** todos os dados de um livro.
 - **Remover** um livro. Livros que já foram vendidos não podem ser apagados, para não quebrar o histórico de pedidos (resposta `409`).
-- **Proteger as rotas de admin** (cadastrar, atualizar, remover, consultar pedido, mais vendidos e previsão de vendas) com uma chave enviada no cabeçalho `X-API-Key`. O catálogo e a criação de pedidos continuam públicos.
+- **Proteger as rotas de admin** (cadastrar, atualizar, remover, repor estoque, consultar pedido, mais vendidos e previsão de vendas) com uma chave enviada no cabeçalho `X-API-Key`. O catálogo e a criação de pedidos continuam públicos.
 - Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos, clientes, itens e livros).
-- **Criar um pedido** (finalizar a compra): cadastra o cliente e grava o pedido com os itens. O preço de cada livro vem do banco, nunca do pedido enviado.
+- **Criar um pedido** (finalizar a compra): cadastra o cliente, grava o pedido com os itens e **dá baixa no estoque**, tudo numa transação só. O preço de cada livro vem do banco, nunca do pedido enviado. Sem estoque suficiente, a resposta é `409` e nada é gravado; isso vale também quando duas clientes disputam o último exemplar ao mesmo tempo.
 - Relatório de **livros mais vendidos**, com quantidade vendida e valor total de cada livro (`JOIN` + `GROUP BY` + `SUM`).
 - **Sinopse por IA** de um livro (API da Anthropic). Cada livro é gerado uma vez só e fica guardado na memória do servidor, para não pagar de novo pela mesma sinopse.
 - **Previsão de vendas** do próximo mês para cada livro (rota de admin), com a mesma regressão linear e o mesmo histórico **simulado** da aplicação de terminal.
@@ -86,7 +89,7 @@ As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas ao
 - Filtrar por preço máximo ou mínimo. Se nada for encontrado, dá para tentar outro valor ou voltar ao menu.
 - Escolher um livro e ver uma **sinopse gerada por IA** (API da Anthropic, modelo Claude Haiku). Se a API falhar, aparece "Sinopse indisponível no momento.".
 - Adicionar livros ao **carrinho** e ver o total.
-- Finalizar a compra: cadastro do cliente (nome e e-mail, com uma checagem simples de `@`), escolha da forma de pagamento (cartão de crédito, PIX ou boleto) e gravação do **cliente, do pedido e dos itens do pedido** no banco. Depois disso o carrinho é esvaziado.
+- Finalizar a compra: cadastro do cliente (nome e e-mail, com uma checagem simples de `@`), conferência dos preços e do **estoque** antes do pagamento, escolha da forma de pagamento (cartão de crédito, PIX ou boleto) e gravação do **cliente, do pedido e dos itens do pedido** no banco, com a baixa no estoque. Depois disso o carrinho é esvaziado.
 
 > O pagamento é **simulado**: só mostra a confirmação na tela, sem integração com nenhum meio de pagamento real.
 
@@ -94,7 +97,7 @@ As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas ao
 
 - Ver o catálogo completo.
 - **Previsão de vendas por título** para o próximo mês, com regressão linear (scikit-learn) e um gráfico de barras no terminal. O histórico de vendas usado é **simulado** (gerado a partir do título do livro), não vem de vendas reais.
-- Cadastrar um livro novo, com validação dos campos e uma tela de confirmação antes de salvar.
+- Cadastrar um livro novo, com o estoque inicial, validação dos campos e uma tela de confirmação antes de salvar.
 
 ---
 
@@ -122,28 +125,34 @@ As versões exatas estão em [`requirements.txt`](requirements.txt).
 
 ```
 LivrariaCuradoriaBrasileira/
-├── main.py               # API FastAPI (rotas /books, /orders, /reports e /health) e site
+├── main.py               # API FastAPI (rotas /books, /stock, /orders, /reports e /health) e site
 ├── site/
 │   ├── index.html        # Estrutura da página
 │   ├── style.css         # Aparência
 │   ├── covers.js         # Capa de cada livro (número na Open Library)
-│   ├── app.js            # Busca os livros na API, filtra e monta a lista
+│   ├── app.js            # Busca os livros na API, filtra e monta a lista (com "Esgotado")
 │   ├── shop.js           # Detalhes do livro, sinopse, carrinho e finalizar compra
-│   └── admin.js          # Área do Admin (login, catálogo, cadastro, relatórios)
-├── schemas.py            # Modelos Pydantic de livros, pedidos, relatórios e sinopse
+│   └── admin.js          # Área do Admin (login, catálogo, estoque, cadastro, relatórios)
+├── schemas.py            # Modelos Pydantic de livros, estoque, pedidos, relatórios e sinopse
 ├── modules/              # Módulos (bounded contexts); cada um expõe só o api.py
 │   ├── catalog/
 │   │   ├── api.py        # Porta de entrada pública do catálogo
 │   │   ├── domain.py     # Book e os erros do catálogo
 │   │   └── repository.py # Consultas SQL da tabela livros
-│   └── orders/
-│       ├── api.py        # Porta de entrada pública: fazer e consultar pedidos
-│       ├── domain.py     # Agregado Order, OrderItem e o Value Object Money
-│       └── repository.py # Grava cliente, pedido e itens numa transação só
+│   ├── orders/
+│   │   ├── api.py        # Porta de entrada pública: fazer e consultar pedidos
+│   │   ├── domain.py     # Agregado Order, OrderItem e o Value Object Money
+│   │   └── repository.py # Grava cliente, pedido e itens na transação do pedido
+│   ├── stock/
+│   │   ├── api.py        # Porta de entrada pública: perguntar e repor; ouve OrderPlaced
+│   │   ├── domain.py     # StockItem e os erros do estoque
+│   │   └── repository.py # Consultas SQL da tabela stock, com a baixa atômica
+│   └── shared/
+│       └── events.py     # Barramento de eventos em memória e o evento OrderPlaced
 ├── .importlinter         # Regras de fronteira entre os módulos (verificadas no CI)
 ├── database.py           # Conexão com o PostgreSQL e a consulta de mais vendidos
-├── create_db.py          # Cria as tabelas (livros, clientes, pedidos, itens_pedidos)
-├── write_db.py           # Insere 5 livros iniciais se a tabela estiver vazia
+├── create_db.py          # Cria as tabelas; na primeira vez, dá 10 unidades a cada livro
+├── write_db.py           # Insere 5 livros iniciais, com estoque, se a tabela estiver vazia
 ├── seed_books.py         # Cadastra 20 livros pela API (usa ADMIN_API_KEY)
 ├── app.py                # Aplicação de terminal (cliente e administrador)
 ├── models/
@@ -160,7 +169,7 @@ LivrariaCuradoriaBrasileira/
 │   └── adr/              # Decisões de arquitetura (ADRs 001 e 002)
 ├── specs/
 │   ├── pedidos/checkout.md  # Regras e cenários do checkout
-│   └── estoque/estoque.md   # Regras e cenários do estoque (planejado)
+│   └── estoque/estoque.md   # Regras e cenários do estoque
 ├── Dockerfile            # Imagem da API
 ├── docker-compose.yml    # Serviços api + db (PostgreSQL)
 ├── .dockerignore
@@ -178,20 +187,27 @@ LivrariaCuradoriaBrasileira/
     ├── test_database_url.py # Testes do ajuste da DATABASE_URL
     ├── test_forecast.py     # Testes da previsão de vendas
     ├── test_orders.py       # Testes das rotas de pedidos e mais vendidos
+    ├── test_orders_domain.py # Regras do pedido, sem banco
+    ├── test_stock.py        # Cenários da spec do estoque, mais C11 e C12
+    ├── test_stock_domain.py # Regras do estoque e o barramento, sem banco
+    ├── test_terminal_checkout.py # Compra no terminal: confere antes de cobrar
     ├── test_synopsis.py     # Testes da sinopse (sem chamar a API real)
     └── test_site.py         # Testes da página inicial e dos arquivos do site
 ```
 
 ### Banco de dados
 
-`create_db.py` cria quatro tabelas:
+`create_db.py` cria cinco tabelas:
 
 | Tabela          | Colunas                                                        |
 |-----------------|----------------------------------------------------------------|
 | `livros`        | `id`, `titulo`, `autor`, `preco`, `genero`                     |
+| `stock`         | `book_id` → `livros` (apagado junto com o livro), `quantity` (nunca negativa) |
 | `clientes`      | `id`, `nome`, `email`                                          |
 | `pedidos`       | `id`, `cliente_id` → `clientes`, `data`                        |
 | `itens_pedidos` | `id`, `pedido_id` → `pedidos`, `livro_id` → `livros`, `quantidade`, `preco_unitario` |
+
+A tabela `stock` tem nome em inglês porque nasceu com o módulo `stock`, na etapa 4. Na execução que cria essa tabela, cada livro que já existe ganha 10 unidades. Rodar `create_db.py` de novo não muda nenhuma quantidade.
 
 ---
 
@@ -349,6 +365,8 @@ Remove-Item Env:DATABASE_URL
 
 > Não pule o `Remove-Item`: enquanto a variável existir, os testes rodariam no banco de produção.
 
+- **Estoque (etapa 4):** rode o mesmo comando acima **uma vez** contra o banco do Render, **antes** do merge. Ele cria a tabela `stock` e dá 10 unidades a cada livro que já existe; as outras tabelas não mudam. O código antigo ignora a tabela nova, então o site continua no ar. Se o merge viesse antes, o deploy automático publicaria o código novo, e as rotas de livros e pedidos dariam erro até a tabela existir.
+
 ---
 
 ## Endpoints da API
@@ -365,8 +383,9 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 | `POST`   | `/books`            | Cadastra um livro 🔒                                   | `201`, `401`, `422`  |
 | `PUT`    | `/books/{book_id}`  | Atualiza todos os dados de um livro 🔒                 | `200`, `401`, `404`, `422` |
 | `DELETE` | `/books/{book_id}`  | Remove um livro (livro já vendido dá `409`) 🔒         | `204`, `401`, `404`, `409` |
+| `POST`   | `/stock/{book_id}/restock` | Repõe exemplares de um livro 🔒                 | `200`, `401`, `404`, `422` |
 | `GET`    | `/orders/{order_id}` | Mostra um pedido com o cliente, os livros e o total 🔒 | `200`, `401`, `404` |
-| `POST`   | `/orders`           | Cria um pedido (finaliza a compra)                     | `201`, `404`, `422`  |
+| `POST`   | `/orders`           | Cria um pedido (finaliza a compra)                     | `201`, `404`, `409`, `422` |
 | `GET`    | `/reports/best-sellers` | Ranking dos livros mais vendidos (`?limit=`, de 1 a 50, padrão 5) 🔒 | `200`, `401`, `422` |
 | `GET`    | `/reports/sales-forecast` | Previsão de vendas do próximo mês, da maior para a menor 🔒 | `200`, `401` |
 | `GET`    | `/health`           | Verifica se a API está no ar (`{"status": "ok"}`)      | `200`                |
@@ -375,7 +394,7 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 >
 > A sinopse precisa da variável `ANTHROPIC_API_KEY` no servidor. Sem ela, a rota responde `"Sinopse indisponível no momento."`.
 
-**🔒 Rotas de admin:** `POST`, `PUT` e `DELETE` de livros, a consulta de pedido, os mais vendidos e a previsão de vendas exigem o cabeçalho `X-API-Key` com o valor de `ADMIN_API_KEY`. Sem a chave, ou com a chave errada, a resposta é `401`; se o servidor não tiver `ADMIN_API_KEY` configurada, é `503`. As rotas que mostram dados de clientes ou de vendas ficam protegidas; o catálogo (`GET /books`) e a criação de pedidos (`POST /orders`) continuam abertos. No Swagger (`/docs`), clique em **Authorize**, cole a chave e as chamadas passam a enviá-la.
+**🔒 Rotas de admin:** `POST`, `PUT` e `DELETE` de livros, a reposição de estoque, a consulta de pedido, os mais vendidos e a previsão de vendas exigem o cabeçalho `X-API-Key` com o valor de `ADMIN_API_KEY`. Sem a chave, ou com a chave errada, a resposta é `401`; se o servidor não tiver `ADMIN_API_KEY` configurada, é `503`. As rotas que mostram dados de clientes ou de vendas ficam protegidas; o catálogo (`GET /books`) e a criação de pedidos (`POST /orders`) continuam abertos. No Swagger (`/docs`), clique em **Authorize**, cole a chave e as chamadas passam a enviá-la.
 
 **Filtros de `GET /books`** (query string, todos opcionais e combináveis):
 
@@ -386,18 +405,33 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 | `min_price` | `/books?min_price=30`         | Preço maior ou igual ao valor                   |
 | `max_price` | `/books?max_price=40`         | Preço menor ou igual ao valor                   |
 
-**Corpo de `POST` e `PUT`:**
+**Corpo de `POST /books`** (`stock` é opcional e vale 0 se não for enviado):
 
 ```json
 {
   "title": "A Hora da Estrela",
   "author": "Clarice Lispector",
   "price": 29.90,
-  "genre": "Literatura Brasileira"
+  "genre": "Literatura Brasileira",
+  "stock": 10
 }
 ```
 
-A resposta traz os mesmos campos e o `id` do livro.
+O `PUT /books/{book_id}` recebe os mesmos campos, menos o `stock`: o estoque muda só pela reposição ou pelas vendas.
+
+A resposta traz o `id` do livro, os mesmos campos e o estoque, como em `GET /books/{book_id}`:
+
+```json
+{ "id": 5, "title": "A Hora da Estrela", "author": "Clarice Lispector", "price": 29.9, "genre": "Literatura Brasileira", "stock": 10, "available": true }
+```
+
+**Corpo de `POST /stock/{book_id}/restock`** (`quantity` maior que 0, somado ao estoque atual):
+
+```json
+{ "quantity": 5 }
+```
+
+A resposta é o estoque novo: `{ "book_id": 5, "quantity": 15, "available": true }`.
 
 **Corpo de `POST /orders`** (`quantity` é opcional e vale 1 se não for enviado):
 
@@ -412,7 +446,7 @@ A resposta traz os mesmos campos e o `id` do livro.
 }
 ```
 
-O nome não pode ser vazio, o e-mail precisa ter `@`, o carrinho precisa ter pelo menos um livro e a quantidade precisa ser 1 ou mais (senão a resposta é `422`). Um livro que não existe dá `404`. A resposta é o pedido criado, no mesmo formato de `GET /orders/{order_id}`. O mesmo livro aparece numa linha só, com as quantidades somadas. O cliente, o pedido e os itens são gravados juntos: se algo falhar, nada é gravado.
+O nome não pode ser vazio, o e-mail precisa ter `@`, o carrinho precisa ter pelo menos um livro e a quantidade precisa ser 1 ou mais (senão a resposta é `422`). Um livro que não existe dá `404`. Sem estoque suficiente de algum livro, a resposta é `409` com a mensagem `"Estoque insuficiente para <título>"`. A resposta é o pedido criado, no mesmo formato de `GET /orders/{order_id}`. O mesmo livro aparece numa linha só, com as quantidades somadas. O cliente, o pedido, os itens e a baixa no estoque são gravados juntos: se algo falhar, nada é gravado.
 
 **Exemplo de resposta de `GET /orders/1`:**
 
@@ -476,6 +510,7 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_get_nonexistent_order_returns_404` | Pedido inexistente dá `404` |
 | `test_get_order_returns_customer_books_and_total` | O pedido traz o nome do cliente, os livros e o total certo; o mesmo livro fica numa linha só |
 | `test_old_order_with_one_line_per_copy_is_shown_as_saved` | Pedidos antigos, com uma linha por exemplar, continuam aparecendo como foram gravados |
+| `test_old_order_that_breaks_a_rule_is_still_shown` | Um pedido antigo que quebra uma regra de hoje (e-mail sem `@`) aparece, em vez de dar erro `500` |
 | `test_delete_sold_book_returns_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |
 | `test_best_sellers_with_zero_limit_returns_422` | `limit=0` é recusado com `422` |
 | `test_best_sellers_sums_sales_per_book` | O ranking soma quantidade e valor de cada livro e põe o mais vendido primeiro |
@@ -559,6 +594,53 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | `test_quantity_must_be_at_least_one` | Quantidade zero é recusada |
 | `test_name_cannot_be_blank` | Nome vazio ou só com espaços é recusado |
 | `test_email_needs_an_at` | E-mail sem `@` é recusado |
+| `test_saved_order_is_read_back_without_checking_the_rules_again` | Um pedido lido do banco não passa de novo pelas regras de criação |
+
+**`tests/test_stock.py`** (estoque; um teste por cenário da [spec do estoque](specs/estoque/estoque.md), mais as regras C11 e C12 do checkout):
+
+| Teste | O que verifica |
+|---|---|
+| `test_new_book_starts_with_the_stock_given` | Um livro novo começa com o estoque informado (E2) |
+| `test_new_book_without_stock_starts_sold_out` | Sem estoque informado, o livro começa com 0 e esgotado (E2) |
+| `test_order_within_stock_lowers_the_stock` | Comprar 2 de 5 cria o pedido e deixa 3 (E4, E5) |
+| `test_order_beyond_stock_returns_409` | Comprar 2 com 1 em estoque dá `409`, sem gravar pedido nem cliente (E4, C11) |
+| `test_one_sold_out_item_rejects_the_whole_order` | Um livro sem estoque derruba o pedido inteiro, e o outro livro não perde estoque (E4) |
+| `test_same_book_sent_twice_is_checked_with_its_total` | O mesmo livro enviado duas vezes é conferido pela soma das quantidades |
+| `test_last_copy_goes_to_one_order_only` | Duas clientes passam pela conferência e depois gravam: só uma leva o último exemplar, e a outra não deixa cliente gravado (E6) |
+| `test_two_customers_at_the_same_time_for_the_last_copy` | O mesmo, com duas threads ao mesmo tempo: um `201`, um `409` e o estoque em 0, nunca em −1 (E6) |
+| `test_orders_with_the_same_books_in_opposite_order_do_not_deadlock` | Duas compras simultâneas dos mesmos livros, em ordens opostas, não travam uma à outra |
+| `test_book_sells_out` | Com o estoque em 0, o livro aparece esgotado e uma nova compra dá `409` (E7) |
+| `test_admin_restocks` | Repor 10 num livro com 3 deixa 13 (E8) |
+| `test_invalid_restock_returns_422` | Repor 0 ou um número negativo dá `422` e não muda o estoque (E8) |
+| `test_restock_without_admin_key_returns_401` | Repor sem a chave de admin dá `401` (E8) |
+| `test_restock_of_unknown_book_returns_404` | Repor um livro que não existe dá `404` |
+| `test_sold_out_book_can_be_bought_after_restock` | Um livro esgotado volta a ser vendido depois da reposição (E9) |
+| `test_catalog_shows_copies_left` | O catálogo público informa o estoque de cada livro (E10) |
+| `test_placed_order_publishes_order_placed` | Um pedido gravado publica `OrderPlaced` com o número, os livros, as quantidades e o total (C12) |
+| `test_refused_order_publishes_nothing` | Um pedido recusado não publica nada |
+| `test_removing_an_unsold_book_removes_its_stock` | Apagar um livro nunca vendido apaga o estoque dele junto |
+| `test_running_create_db_again_keeps_every_quantity` | Rodar `create_db.py` de novo não muda nenhuma quantidade (E3) |
+
+**`tests/test_stock_domain.py`** (regras do estoque e barramento de eventos, sem banco):
+
+| Teste | O que verifica |
+|---|---|
+| `test_stock_cannot_be_negative` | Estoque negativo é recusado (E1) |
+| `test_book_with_zero_copies_is_sold_out` | Com 0 exemplares, o livro está esgotado (E7) |
+| `test_can_supply_up_to_the_quantity` | O estoque atende até a quantidade que tem |
+| `test_restock_must_add_more_than_zero` | Reposição de 0 ou negativa é recusada (E8) |
+| `test_bus_delivers_the_event_and_the_transaction_now` | O barramento entrega o evento e a transação antes de `publish` terminar |
+| `test_subscribing_twice_runs_the_handler_once` | Inscrever a mesma função duas vezes não a chama duas vezes |
+| `test_an_error_in_a_handler_reaches_the_publisher` | Um erro no ouvinte chega a quem publicou (é assim que o estoque desfaz um pedido) |
+
+**`tests/test_terminal_checkout.py`** (compra na aplicação de terminal; catálogo e pagamento trocados por funções falsas):
+
+| Teste | O que verifica |
+|---|---|
+| `test_customer_pays_what_is_saved` | A cliente paga exatamente o total do pedido gravado |
+| `test_price_change_is_shown_and_the_new_price_is_paid` | Um preço que mudou é mostrado antes do pagamento, e o preço novo é o cobrado |
+| `test_customer_can_refuse_the_new_price` | Se a cliente recusa o preço novo, nada é cobrado nem gravado |
+| `test_book_removed_from_catalog_is_not_charged` | Um livro que saiu do catálogo é tirado do carrinho antes de cobrar |
 
 **`tests/test_architecture.py`** (fronteiras entre módulos):
 
@@ -571,11 +653,11 @@ Os testes automatizados ficam na pasta [`tests/`](tests) e usam **pytest** com o
 | Teste | O que verifica |
 |---|---|
 | `test_home_returns_the_site` | `/` responde `200` com a página do site |
-| `test_site_files_are_served` | `style.css`, `covers.js` e `app.js` respondem `200` |
+| `test_site_files_are_served` | `style.css`, `covers.js`, `app.js`, `admin.js` e `shop.js` respondem `200` |
 
 Os testes que cadastram, atualizam ou removem livros usam a fixture `admin_client`, que envia uma chave criada só para os testes.
 
-Os testes de pedidos usam uma **fixture** (`sample_order`) que cria 2 livros, 1 cliente e 1 pedido antes do teste e apaga tudo depois.
+Os testes de pedidos usam uma **fixture** (`sample_order`) que cria 2 livros com 10 unidades em estoque, 1 cliente e 1 pedido antes do teste e apaga tudo depois. Os testes de estoque usam a fixture `make_book`, que cria cada livro com o estoque do cenário e, no fim, apaga os livros e os pedidos deles.
 
 Os testes rodam em um **banco separado** (`livraria_test`) para não mexer nos dados do banco `livraria`. Todos apagam o que criam, então o banco de testes fica limpo.
 
@@ -617,6 +699,6 @@ O workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) roda os testes
 2. instala o Python 3.14 e as dependências do `requirements.txt`;
 3. cria as tabelas com `python create_db.py`;
 4. roda `python -m pytest -v`;
-5. roda `lint-imports`, que falha se um módulo usar as partes internas de outro ou se o catálogo passar a depender de pedidos.
+5. roda `lint-imports`, que falha se um módulo usar as partes internas de outro, ou se o catálogo ou o estoque passarem a depender de pedidos.
 
 O resultado aparece na aba **Actions** do repositório e no próprio pull request. A `main` é protegida: o merge só é liberado quando os testes passam. Não é preciso configurar nenhum segredo: o banco do CI é descartável e usa uma senha fixa só para os testes.

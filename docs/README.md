@@ -28,8 +28,8 @@ Cada etapa é um pull request pequeno que mantém o site e a API funcionando.
 |---|---|---|
 | 1 | Diagramas C4, ADRs 001 e 002, specs do checkout e do estoque | Concluída |
 | 2 | Pasta `modules/`, módulo `catalog` e teste de fronteiras no CI | Concluída |
-| 3 | Pedido como agregado, com o Value Object `Money`; cliente gravado na mesma transação do pedido | Em andamento |
-| 4 | Módulo `stock`, com o barramento de eventos e o evento `OrderPlaced` | Planejada |
+| 3 | Pedido como agregado, com o Value Object `Money`; cliente gravado na mesma transação do pedido | Concluída |
+| 4 | Módulo `stock`, com o barramento de eventos e o evento `OrderPlaced` | Em andamento |
 | 5 | README final com a arquitetura | Planejada |
 
 ```mermaid

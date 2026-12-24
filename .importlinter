@@ -10,11 +10,13 @@ root_packages =
 include_external_packages = False
 
 [importlinter:contract:public-api-only]
-name = Code outside a module uses only its api.py
+name = Code outside the catalog module uses only its api.py
 type = forbidden
 source_modules =
     models
     modules.orders
+    modules.stock
+    modules.shared
 forbidden_modules =
     modules.catalog.domain
     modules.catalog.repository
@@ -27,14 +29,33 @@ type = forbidden
 source_modules =
     models
     modules.catalog
+    modules.stock
+    modules.shared
 forbidden_modules =
     modules.orders.domain
     modules.orders.repository
 allow_indirect_imports = True
 
+[importlinter:contract:stock-internals]
+name = Code outside the stock module uses only its api.py
+type = forbidden
+source_modules =
+    models
+    modules.catalog
+    modules.orders
+    modules.shared
+forbidden_modules =
+    modules.stock.domain
+    modules.stock.repository
+allow_indirect_imports = True
+
 [importlinter:contract:dependency-direction]
-name = Orders may use the catalog, never the other way around
+name = Orders may use the catalog and the stock, never the other way around
 type = layers
+# A layer may import the layers below it, never the ones above. Catalog and
+# stock are independent of each other (the | between them), and the shared
+# events sit below every module.
 layers =
     modules.orders
-    modules.catalog
+    modules.catalog | modules.stock
+    modules.shared

@@ -74,6 +74,7 @@
 
       <nav class="tabs" role="tablist">
         <button type="button" role="tab" data-tab="catalog" aria-selected="true">Catálogo</button>
+        <button type="button" role="tab" data-tab="stock" aria-selected="false">Estoque</button>
         <button type="button" role="tab" data-tab="new-book" aria-selected="false">Cadastrar livro</button>
         <button type="button" role="tab" data-tab="forecast" aria-selected="false">Previsão de vendas</button>
         <button type="button" role="tab" data-tab="best-sellers" aria-selected="false">Mais vendidos</button>
@@ -90,6 +91,19 @@
               <tr><th>Id</th><th>Título</th><th>Autor</th><th>Gênero</th><th class="num">Preço</th><th></th></tr>
             </thead>
             <tbody id="catalog-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-stock" hidden>
+        <h3>Estoque</h3>
+        <p class="hint">Para repor, digite quantos exemplares chegaram. O número é somado ao estoque atual.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Título</th><th>Autor</th><th class="num">Em estoque</th><th>Repor</th></tr>
+            </thead>
+            <tbody id="stock-rows"></tbody>
           </table>
         </div>
       </section>
@@ -113,6 +127,10 @@
           <div class="field">
             <label for="book-price">Preço (R$)</label>
             <input id="book-price" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+          </div>
+          <div class="field" id="book-stock-field">
+            <label for="book-stock">Estoque inicial (exemplares)</label>
+            <input id="book-stock" type="number" inputmode="numeric" min="0" step="1" placeholder="0">
           </div>
           <p class="error" id="book-error" role="alert" hidden></p>
           <div class="buttons">
@@ -172,6 +190,7 @@
         <h2 id="book-dialog-title"></h2>
         <p class="hint" id="book-dialog-meta"></p>
         <p class="price" id="book-dialog-price"></p>
+        <p class="stock-left" id="book-dialog-stock" hidden></p>
         <h3>Sinopse</h3>
         <p class="synopsis" id="book-dialog-synopsis"></p>
       </div>

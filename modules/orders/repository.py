@@ -1,24 +1,28 @@
 from datetime import date
 
-from sqlalchemy import text
+from sqlalchemy import Connection, text
 
 from database import engine
 from modules.orders.domain import Money, Order, OrderItem
 
 
-def save(order: Order) -> int:
-    """Save the customer, the order and its items in one transaction (C9, C13)."""
-    with engine.begin() as conn:
-        customer_id = conn.execute(
-            text("INSERT INTO clientes (nome, email) VALUES (:name, :email) RETURNING id"),
-            {"name": order.customer_name, "email": order.customer_email},
-        ).scalar()
-        order_id = conn.execute(
-            text("INSERT INTO pedidos (cliente_id, data) VALUES (:customer_id, :date) RETURNING id"),
-            {"customer_id": customer_id, "date": date.today().isoformat()},
-        ).scalar()
-        _insert_items(conn, order_id, order.items)
-        return order_id
+def transaction():
+    """A transaction: committed at the end of the ``with`` block, undone if it raises."""
+    return engine.begin()
+
+
+def save(order: Order, tx: Connection) -> int:
+    """Save the customer, the order and its items in the caller's transaction (C9, C13)."""
+    customer_id = tx.execute(
+        text("INSERT INTO clientes (nome, email) VALUES (:name, :email) RETURNING id"),
+        {"name": order.customer_name, "email": order.customer_email},
+    ).scalar()
+    order_id = tx.execute(
+        text("INSERT INTO pedidos (cliente_id, data) VALUES (:customer_id, :date) RETURNING id"),
+        {"customer_id": customer_id, "date": date.today().isoformat()},
+    ).scalar()
+    _insert_items(tx, order_id, order.items)
+    return order_id
 
 
 def _insert_items(conn, order_id: int, items: tuple[OrderItem, ...]) -> None:

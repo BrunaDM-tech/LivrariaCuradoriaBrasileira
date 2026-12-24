@@ -11,8 +11,8 @@ client = TestClient(app)
 
 @pytest.fixture
 def sample_order(admin_client):
-    book_a = admin_client.post("/books", json={"title": "Test Book A", "author": "Author A", "price": 20.0, "genre": "Romance"}).json()
-    book_b = admin_client.post("/books", json={"title": "Test Book B", "author": "Author B", "price": 15.0, "genre": "Poetry"}).json()
+    book_a = admin_client.post("/books", json={"title": "Test Book A", "author": "Author A", "price": 20.0, "genre": "Romance", "stock": 10}).json()
+    book_b = admin_client.post("/books", json={"title": "Test Book B", "author": "Author B", "price": 15.0, "genre": "Poetry", "stock": 10}).json()
 
     # Two copies of book A added one at a time, as the terminal app does
     lines = [(book_a["id"], 1), (book_a["id"], 1), (book_b["id"], 1)]

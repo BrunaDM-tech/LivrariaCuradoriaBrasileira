@@ -19,6 +19,19 @@ class UnknownBook(Exception):
         self.book_id = book_id
 
 
+class NotEnoughStock(Exception):
+    """A book in the order does not have enough copies (C11).
+
+    The stock module knows only the book id; the order knows the title, so
+    the message the customer sees is written here.
+    """
+
+    def __init__(self, book_id: int, title: str):
+        super().__init__(f"Estoque insuficiente para {title}")
+        self.book_id = book_id
+        self.title = title
+
+
 @dataclass(frozen=True)
 class Money:
     """An amount in reais, stored as whole cents so sums are exact."""

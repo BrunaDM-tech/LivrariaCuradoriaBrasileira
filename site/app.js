@@ -52,12 +52,32 @@ function createCover(book) {
   return image;
 }
 
+// E10: the number is shown only when few copies are left
+const FEW_COPIES = 3;
+
+function stockText(book) {
+  if (!book.available) return "Esgotado";
+  if (book.stock <= FEW_COPIES) return book.stock === 1 ? "Resta 1 unidade" : `Restam ${book.stock} unidades`;
+  return "";
+}
+
 function createBookItem(book) {
   const item = createElement("li");
   const button = createElement("button", "book-button");
   button.type = "button";
-  button.setAttribute("aria-label", `${book.title}, de ${book.author}, ${currency.format(book.price)}`);
-  button.append(createCover(book), createElement("p", "price", currency.format(book.price)));
+  const stock = stockText(book);
+  button.setAttribute(
+    "aria-label",
+    `${book.title}, de ${book.author}, ${currency.format(book.price)}${stock ? `, ${stock.toLowerCase()}` : ""}`,
+  );
+
+  // E7: a sold-out book keeps its cover, with a label on top
+  const cover = createElement("div", book.available ? "cover-wrap" : "cover-wrap sold-out");
+  cover.append(createCover(book));
+  if (!book.available) cover.append(createElement("span", "sold-out-label", "Esgotado"));
+
+  button.append(cover, createElement("p", "price", currency.format(book.price)));
+  if (book.available && stock) button.append(createElement("p", "stock-left", stock));
   button.onclick = () => openBook(book);
   item.append(button);
   return item;

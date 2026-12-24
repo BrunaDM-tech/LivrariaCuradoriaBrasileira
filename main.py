@@ -12,14 +12,18 @@ from ml_forecast.forecast import forecast_title
 from ml_forecast.synopsis import UNAVAILABLE, generate_synopsis
 from modules.catalog import api as catalog
 from modules.orders import api as orders
+from modules.stock import api as stock
 from schemas import (
     BestSellerResponse,
     BookCreate,
+    BookFields,
     BookResponse,
     OrderCreate,
     OrderItemResponse,
     OrderResponse,
+    RestockRequest,
     SalesForecastResponse,
+    StockResponse,
     SynopsisResponse,
 )
 
@@ -47,10 +51,23 @@ def require_admin_key(api_key: str | None = Security(api_key_header)):
 BOOK_NOT_FOUND = "Livro não encontrado"
 
 
-def to_book_response(book: catalog.Book) -> BookResponse:
+def to_book_response(book: catalog.Book, item: stock.StockItem) -> BookResponse:
+    # The book comes from the catalog and the quantity from the stock: two
+    # modules, joined here for the client (E10)
     return BookResponse(
-        id=book.id, title=book.title, author=book.author, price=book.price, genre=book.genre
+        id=book.id,
+        title=book.title,
+        author=book.author,
+        price=book.price,
+        genre=book.genre,
+        stock=item.quantity,
+        available=item.available,
     )
+
+
+def with_stock(books: list[catalog.Book]) -> list[BookResponse]:
+    items = stock.stock_for([book.id for book in books])
+    return [to_book_response(book, items[book.id]) for book in books]
 
 
 @app.get("/", include_in_schema=False)
@@ -74,12 +91,12 @@ def get_books(
             status_code=400,
             detail="O preço mínimo não pode ser maior que o máximo",
         )
-    return [to_book_response(book) for book in books]
+    return with_stock(books)
 
 @app.get("/books/{book_id}", response_model=BookResponse, responses={404: {"description": "Livro não encontrado"}})
 def get_book(book_id: int):
     try:
-        return to_book_response(catalog.get_book(book_id))
+        return with_stock([catalog.get_book(book_id)])[0]
     except catalog.BookNotFound:
         raise HTTPException(status_code=404, detail=BOOK_NOT_FOUND)
 
@@ -91,8 +108,10 @@ def get_book(book_id: int):
     responses=ADMIN_RESPONSES,
 )
 def create_book(book: BookCreate):
+    # Two modules, so the route coordinates them, as in delete_book_route
     created = catalog.create_book(book.title, book.author, book.price, book.genre)
-    return to_book_response(created)
+    item = stock.start_tracking(created.id, book.stock)  # E2
+    return to_book_response(created, item)
 
 @app.put(
     "/books/{book_id}",
@@ -100,12 +119,31 @@ def create_book(book: BookCreate):
     dependencies=[Depends(require_admin_key)],
     responses={404: {"description": "Livro não encontrado"}, **ADMIN_RESPONSES},
 )
-def update_book_route(book_id: int, book: BookCreate):
+def update_book_route(book_id: int, book: BookFields):
     try:
         updated = catalog.update_book(book_id, book.title, book.author, book.price, book.genre)
     except catalog.BookNotFound:
         raise HTTPException(status_code=404, detail=BOOK_NOT_FOUND)
-    return to_book_response(updated)
+    return with_stock([updated])[0]
+
+
+@app.post(
+    "/stock/{book_id}/restock",
+    response_model=StockResponse,
+    dependencies=[Depends(require_admin_key)],
+    responses={404: {"description": "Livro não encontrado"}, **ADMIN_RESPONSES},
+)
+def restock_book(book_id: int, body: RestockRequest):
+    """Repõe exemplares de um livro (E8). Um livro esgotado volta a ser vendido (E9)."""
+    try:
+        catalog.get_book(book_id)
+    except catalog.BookNotFound:
+        raise HTTPException(status_code=404, detail=BOOK_NOT_FOUND)
+    try:
+        item = stock.restock(book_id, body.quantity)
+    except stock.InvalidRestock as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return StockResponse(book_id=item.book_id, quantity=item.quantity, available=item.available)
 
 @app.delete(
     "/books/{book_id}",
@@ -166,7 +204,10 @@ def get_order(order_id: int):
     "/orders",
     status_code=201,
     response_model=OrderResponse,
-    responses={404: {"description": "Livro não encontrado"}},
+    responses={
+        404: {"description": "Livro não encontrado"},
+        409: {"description": "Estoque insuficiente"},
+    },
 )
 def create_order(order: OrderCreate):
     lines = [(item.book_id, item.quantity) for item in order.items]
@@ -176,6 +217,9 @@ def create_order(order: OrderCreate):
         raise HTTPException(status_code=404, detail=f"Livro {error.book_id} não encontrado")
     except orders.InvalidOrder as error:
         raise HTTPException(status_code=422, detail=str(error))
+    except orders.NotEnoughStock as error:
+        # C11, E4, E6
+        raise HTTPException(status_code=409, detail=str(error))
     return to_order_response(placed)
 
 

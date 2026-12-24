@@ -39,15 +39,24 @@ function updateCartCount() {
   cartCount.textContent = readCart().reduce((count, item) => count + item.quantity, 0);
 }
 
+// The stock is saved with the item so the cart can stop at it. The server
+// checks again at checkout (C11), because the stock may change meanwhile.
 function addToCart(book) {
   const cart = readCart();
   const item = cart.find((entry) => entry.id === book.id);
   if (item) {
+    item.stock = book.stock;
+    if (item.quantity >= book.stock) return false;
     item.quantity += 1;
   } else {
-    cart.push({ id: book.id, title: book.title, author: book.author, price: book.price, quantity: 1 });
+    cart.push({ id: book.id, title: book.title, author: book.author, price: book.price, stock: book.stock, quantity: 1 });
   }
   saveCart(cart);
+  return true;
+}
+
+function atStockLimit(item) {
+  return item.stock !== undefined && item.quantity >= item.stock;
 }
 
 function changeQuantity(bookId, delta) {
@@ -66,6 +75,16 @@ function openBook(book) {
   document.querySelector("#book-dialog-title").textContent = book.title;
   document.querySelector("#book-dialog-meta").textContent = `${book.author} · ${book.genre}`;
   document.querySelector("#book-dialog-price").textContent = currency.format(book.price);
+
+  // E7 and E10: sold out, or how many are left when few
+  const stock = document.querySelector("#book-dialog-stock");
+  stock.textContent = stockText(book);
+  stock.hidden = !stock.textContent;
+  stock.className = book.available ? "stock-left" : "error";
+  const addButton = document.querySelector("#add-to-cart");
+  addButton.disabled = !book.available;
+  addButton.textContent = book.available ? "Adicionar ao carrinho" : "Esgotado";
+
   document.querySelector("#book-dialog-actions").hidden = false;
   document.querySelector("#book-dialog-added").hidden = true;
   bookDialog.showModal();
@@ -97,9 +116,10 @@ async function loadSynopsis(book) {
 }
 
 document.querySelector("#add-to-cart").addEventListener("click", () => {
-  addToCart(currentBook);
-  document.querySelector("#book-dialog-added-text").textContent =
-    `"${currentBook.title}" adicionado ao carrinho!`;
+  const added = addToCart(currentBook);
+  document.querySelector("#book-dialog-added-text").textContent = added
+    ? `"${currentBook.title}" adicionado ao carrinho!`
+    : `Você já tem no carrinho todos os exemplares de "${currentBook.title}" que temos.`;
   document.querySelector("#book-dialog-actions").hidden = true;
   document.querySelector("#book-dialog-added").hidden = false;
   document.querySelector("#go-to-cart").focus();
@@ -141,6 +161,8 @@ function renderCart() {
     plus.type = "button";
     minus.setAttribute("aria-label", item.quantity === 1 ? `Remover ${item.title}` : `Diminuir ${item.title}`);
     plus.setAttribute("aria-label", `Aumentar ${item.title}`);
+    plus.disabled = atStockLimit(item);
+    if (plus.disabled) plus.title = "Não há mais exemplares em estoque";
     minus.onclick = () => changeQuantity(item.id, -1);
     plus.onclick = () => changeQuantity(item.id, 1);
     quantity.append(minus, createElement("span", "", String(item.quantity)), plus);
@@ -189,9 +211,16 @@ checkoutForm.addEventListener("submit", async (event) => {
     });
 
     if (!response.ok) {
-      checkoutError.textContent = response.status === 404
-        ? "Um dos livros do carrinho não está mais no catálogo. Remova-o e tente de novo."
-        : "Confira o nome e o e-mail e tente de novo.";
+      if (response.status === 409) {
+        // C11: "Estoque insuficiente para <título>", from the server
+        const { detail } = await response.json();
+        checkoutError.textContent = `${detail}. Volte ao carrinho e diminua a quantidade ou remova o livro.`;
+        loadBooks();
+      } else {
+        checkoutError.textContent = response.status === 404
+          ? "Um dos livros do carrinho não está mais no catálogo. Remova-o e tente de novo."
+          : "Confira o nome e o e-mail e tente de novo.";
+      }
       checkoutError.hidden = false;
       return;
     }
@@ -202,6 +231,7 @@ checkoutForm.addEventListener("submit", async (event) => {
     saveCart([]);
     checkoutForm.reset();
     showCartStep("done");
+    loadBooks(); // the stock went down, so the "Esgotado" labels may change
   } catch (error) {
     console.error(error);
     checkoutError.textContent = "Não foi possível finalizar a compra. Tente de novo.";

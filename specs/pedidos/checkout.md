@@ -31,8 +31,8 @@ O **pagamento é simulado**: o site mostra a forma escolhida (cartão de crédit
 | C8 | O **total** do pedido é a soma de preço vezes quantidade de cada item. | Implementada |
 | C9 | O pedido e os itens são gravados **juntos**, numa única transação. Se algo falhar, nada é gravado. | Implementada |
 | C10 | Um pedido gravado **entra no ranking de mais vendidos**. | Implementada |
-| C11 | Só é possível comprar se houver **estoque suficiente** de cada livro (ver a [spec do Estoque](../estoque/estoque.md)). | Planejada (etapa 4) |
-| C12 | Depois de gravado, o pedido publica o evento **`OrderPlaced`**. | Planejada (etapa 4) |
+| C11 | Só é possível comprar se houver **estoque suficiente** de cada livro (ver a [spec do Estoque](../estoque/estoque.md)). | Implementada (etapa 4) |
+| C12 | Depois de gravado, o pedido publica o evento **`OrderPlaced`**. | Implementada (etapa 4) |
 | C13 | O **cliente** é gravado na mesma transação do pedido e dos itens. Se o pedido falhar, não sobra cliente sem pedido. | Implementada (etapa 3) |
 | C14 | O **mesmo livro** aparece **numa linha só** do pedido, com as quantidades somadas. | Implementada (etapa 3) |
 
@@ -104,18 +104,22 @@ Teste: `test_order_keeps_price_after_catalog_change`
 
 Teste: `test_create_order_counts_in_best_sellers`
 
-### C11: estoque insuficiente (planejado)
+### C11: estoque insuficiente
 **Dado** "Dom Casmurro" com 1 unidade em estoque
 **Quando** a cliente tenta comprar 2 unidades
 **Então** a resposta é **409** com a mensagem "Estoque insuficiente para Dom Casmurro"
 **E** nenhum pedido é gravado
 **E** o estoque continua com 1 unidade
 
-### C12: o pedido avisa que foi feito (planejado)
+Teste: `test_order_beyond_stock_returns_409` (em `tests/test_stock.py`)
+
+### C12: o pedido avisa que foi feito
 **Dado** um carrinho válido, com estoque suficiente
 **Quando** a cliente finaliza a compra
 **Então** o pedido é gravado
 **E** o evento `OrderPlaced` é publicado com o número do pedido, os livros, as quantidades e o total
+
+Testes: `test_placed_order_publishes_order_placed` e `test_refused_order_publishes_nothing` (em `tests/test_stock.py`)
 
 ### C13: falha no pedido não deixa cliente sobrando
 **Dado** um carrinho válido
@@ -138,6 +142,13 @@ Pedidos gravados antes da etapa 3 têm uma linha por exemplar e continuam aparec
 ## Onde as regras ficam no código
 
 As regras C2, C3, C5, C6 e C8 ficam no **agregado `Order`** (`modules/orders/domain.py`): um pedido que quebra uma delas nem chega a ser criado. Elas são testadas sem banco em `tests/test_orders_domain.py`. O Pydantic, na rota, também confere o formato do que chega e responde `422`.
+
+A compra passa por duas funções de `modules/orders/api.py`:
+
+1. `prepare_order` pergunta o preço ao catálogo (C1), monta o agregado e pergunta ao estoque se há quantidade suficiente (C11).
+2. `save_order` grava cliente, pedido e itens (C9, C13) e publica `OrderPlaced` (C12), na mesma transação. Se o estoque acabou no meio do caminho, o ouvinte do Estoque recusa e a transação inteira é desfeita (regra E6 do Estoque).
+
+A aplicação de terminal usa as mesmas duas funções. Por isso ela confere o estoque **antes** da tela de pagamento.
 
 ## Fora do escopo
 

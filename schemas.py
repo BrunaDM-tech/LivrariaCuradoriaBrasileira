@@ -7,12 +7,33 @@ class BookResponse(BaseModel):
     author: str
     price: float
     genre: str
+    stock: int  # E10: copies left
+    available: bool  # E7: false when sold out
 
-class BookCreate(BaseModel):
+
+class BookFields(BaseModel):
+    """What the admin edits in a book (PUT /books/{id})."""
+
     title: str = Field(min_length=1)
     author: str = Field(min_length=1)
     price: float = Field(gt=0)
     genre: str = Field(min_length=1)
+
+
+class BookCreate(BookFields):
+    # E2: a new book starts with the copies the admin gives, or 0
+    stock: int = Field(default=0, ge=0)
+
+
+class RestockRequest(BaseModel):
+    # E8: a restock adds more than 0 copies
+    quantity: int = Field(gt=0)
+
+
+class StockResponse(BaseModel):
+    book_id: int
+    quantity: int
+    available: bool
 
 
 class OrderItemResponse(BaseModel):
