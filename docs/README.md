@@ -27,8 +27,8 @@ Cada etapa é um pull request pequeno que mantém o site e a API funcionando.
 | Etapa | Entrega | Status |
 |---|---|---|
 | 1 | Diagramas C4, ADRs 001 e 002, specs do checkout e do estoque | Concluída |
-| 2 | Pasta `modules/`, módulo `catalog` e teste de fronteiras no CI | Em andamento |
-| 3 | Pedido como agregado, com o Value Object `Money`; cliente gravado na mesma transação do pedido | Planejada |
+| 2 | Pasta `modules/`, módulo `catalog` e teste de fronteiras no CI | Concluída |
+| 3 | Pedido como agregado, com o Value Object `Money`; cliente gravado na mesma transação do pedido | Em andamento |
 | 4 | Módulo `stock`, com o barramento de eventos e o evento `OrderPlaced` | Planejada |
 | 5 | README final com a arquitetura | Planejada |
 
@@ -46,7 +46,7 @@ Cada parte da arquitetura precisa resolver um problema real da Livraria:
 
 | Peça | Problema que resolve |
 |---|---|
-| Specs com cenários | Cada regra vira um teste; a regra C7 do checkout, por exemplo, ainda não tem teste |
+| Specs com cenários | Cada regra vira um teste; a regra C7 do checkout, por exemplo, só ganhou teste na etapa 3 |
 | Módulos com fronteiras no CI | Hoje `main.py` e `database.py` concentram todas as rotas e todas as consultas |
 | Pedido como agregado | As regras do pedido ficam espalhadas pela rota; o cliente é gravado mesmo se o pedido falhar |
 | Estoque | A loja vende livros sem limite, e duas clientes podem disputar o último exemplar |

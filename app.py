@@ -5,11 +5,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from database import add_customer, add_order
 from ml_forecast.forecast import predict_sales
 from ml_forecast.synopsis import generate_synopsis
 from models.bookstore import Bookstore, to_cart_book
 from modules.catalog import api as catalog
+from modules.orders import api as orders
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
@@ -153,7 +153,7 @@ def register_customer():
             print("Email inválido.")
             continue
 
-        return add_customer(name, email)
+        return name, email
 
 
 def view_cart(cart):
@@ -173,14 +173,51 @@ def view_cart(cart):
     option = input("Escolha: ")
     if option == "1":
         print("\nFaça seu cadastro para finalizar a compra.")
-        customer_id = register_customer()
-        payment(total)
-        add_order(customer_id, cart)
-        cart.clear()
+        name, email = register_customer()
+        checkout(cart, name, email)
     elif option == "2":
         return
     else:
         print("Opção inválida!")
+
+
+def checkout(cart, name, email):
+    # The order is built with today's catalog prices BEFORE the payment, so
+    # the customer pays exactly what is saved, and never pays for a book
+    # that left the catalog.
+    lines = [(book.id, 1) for book in cart]
+    try:
+        order = orders.prepare_order(name, email, lines)
+    except orders.UnknownBook as error:
+        removed = [book for book in cart if book.id == error.book_id]
+        cart[:] = [book for book in cart if book.id != error.book_id]
+        title = removed[0]._title if removed else f"O livro {error.book_id}"
+        print(f'\n"{title}" saiu do catálogo e foi retirado do carrinho. Nada foi cobrado.')
+        return
+
+    if not confirm_price_changes(cart, order):
+        print("Compra cancelada. Nada foi cobrado.")
+        return
+
+    payment(order.total.to_reais())
+    # The customer, the order and its items are saved together (C13)
+    orders.save_order(order)
+    cart.clear()
+
+
+def confirm_price_changes(cart, order):
+    current_prices = {item.book_id: item.unit_price for item in order.items}
+    changes = []
+    for book in {book.id: book for book in cart}.values():
+        new_price = current_prices[book.id]
+        if orders.Money.from_reais(book._price) != new_price:
+            changes.append(f"  {book._title}: de R${book._price:.2f} para R${new_price.to_reais():.2f}")
+    if not changes:
+        return True
+    print("\nAlguns preços mudaram desde que os livros entraram no carrinho:")
+    print("\n".join(changes))
+    print(f"  Novo total: R${order.total.to_reais():.2f}")
+    return input("Continuar com os novos preços? (sim/não): ").strip().lower() == "sim"
 
 
 def payment(total):

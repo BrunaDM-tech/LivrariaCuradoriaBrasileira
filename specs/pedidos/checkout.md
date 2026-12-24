@@ -27,13 +27,14 @@ O **pagamento é simulado**: o site mostra a forma escolhida (cartão de crédit
 | C4 | Todos os livros do pedido precisam **existir no catálogo**. | Implementada |
 | C5 | O **nome** da cliente não pode ser vazio (espaços sozinhos contam como vazio). | Implementada |
 | C6 | O **e-mail** precisa ter formato válido (conter `@`). | Implementada |
-| C7 | O pedido **guarda o preço do momento da compra** em cada item. Se o preço mudar depois no catálogo, o pedido não muda. | Implementada (teste planejado para a etapa 3) |
+| C7 | O pedido **guarda o preço do momento da compra** em cada item. Se o preço mudar depois no catálogo, o pedido não muda. | Implementada |
 | C8 | O **total** do pedido é a soma de preço vezes quantidade de cada item. | Implementada |
 | C9 | O pedido e os itens são gravados **juntos**, numa única transação. Se algo falhar, nada é gravado. | Implementada |
 | C10 | Um pedido gravado **entra no ranking de mais vendidos**. | Implementada |
 | C11 | Só é possível comprar se houver **estoque suficiente** de cada livro (ver a [spec do Estoque](../estoque/estoque.md)). | Planejada (etapa 4) |
 | C12 | Depois de gravado, o pedido publica o evento **`OrderPlaced`**. | Planejada (etapa 4) |
-| C13 | O **cliente** é gravado na mesma transação do pedido e dos itens. Hoje ele é gravado antes, separado: se o pedido falhar, sobra um cliente sem pedido. | Planejada (etapa 3) |
+| C13 | O **cliente** é gravado na mesma transação do pedido e dos itens. Se o pedido falhar, não sobra cliente sem pedido. | Implementada (etapa 3) |
+| C14 | O **mesmo livro** aparece **numa linha só** do pedido, com as quantidades somadas. | Implementada (etapa 3) |
 
 ## Cenários
 
@@ -84,8 +85,8 @@ Teste: `test_create_order_with_invalid_email_returns_422`
 **Dado** "Dom Casmurro" a R$ 34,90 e "A Hora da Estrela" a R$ 29,90
 **Quando** a cliente compra 2 "Dom Casmurro" e 1 "A Hora da Estrela"
 **Então** a resposta é **201** com o número do pedido
-**E** o pedido tem os 3 livros, cada um com o preço do momento da compra
-**E** o total é R$ 99,70
+**E** o pedido tem 2 linhas: 2 "Dom Casmurro" a R$ 34,90 e 1 "A Hora da Estrela" a R$ 29,90
+**E** o total é R$ 99,70, calculado em centavos, sem erro de arredondamento
 
 Teste: `test_create_order_saves_items_and_total`
 
@@ -94,7 +95,7 @@ Teste: `test_create_order_saves_items_and_total`
 **Quando** a administradora muda o preço do livro para R$ 40,00
 **Então** o pedido continua mostrando R$ 34,90 e o total não muda
 
-Teste: planejado para a etapa 3
+Teste: `test_order_keeps_price_after_catalog_change`
 
 ### C10: pedido entra nos mais vendidos
 **Dado** um pedido com 2 "Dom Casmurro"
@@ -116,12 +117,27 @@ Teste: `test_create_order_counts_in_best_sellers`
 **Então** o pedido é gravado
 **E** o evento `OrderPlaced` é publicado com o número do pedido, os livros, as quantidades e o total
 
-### C13: falha no pedido não deixa cliente sobrando (planejado)
+### C13: falha no pedido não deixa cliente sobrando
 **Dado** um carrinho válido
 **E** uma falha no banco ao gravar os itens do pedido (simulada no teste)
 **Quando** a cliente finaliza a compra
 **Então** a compra não é concluída
 **E** nenhum pedido, item ou cliente é gravado
+
+Teste: `test_failed_order_leaves_no_customer`
+
+### C14: o mesmo livro numa linha só
+**Dado** um carrinho com "Dom Casmurro" enviado duas vezes, com 1 e com 2 unidades
+**Quando** a cliente finaliza a compra
+**Então** o pedido tem uma linha só: 3 "Dom Casmurro"
+
+Testes: `test_same_book_sent_twice_is_one_line` e `test_same_book_becomes_one_line`
+
+Pedidos gravados antes da etapa 3 têm uma linha por exemplar e continuam aparecendo assim (`test_old_order_with_one_line_per_copy_is_shown_as_saved`).
+
+## Onde as regras ficam no código
+
+As regras C2, C3, C5, C6 e C8 ficam no **agregado `Order`** (`modules/orders/domain.py`): um pedido que quebra uma delas nem chega a ser criado. Elas são testadas sem banco em `tests/test_orders_domain.py`. O Pydantic, na rota, também confere o formato do que chega e responde `422`.
 
 ## Fora do escopo
 
