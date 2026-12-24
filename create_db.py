@@ -42,4 +42,19 @@ with engine.begin() as conn:
             FOREIGN KEY (livro_id) REFERENCES livros(id)
         )
     """))
-    
+
+    # Stock module (step 4). Safe to run again: the 10 starting copies (E3)
+    # are given only on the run that creates the table, so a later run never
+    # changes a quantity.
+    stock_is_new = conn.execute(text("SELECT to_regclass('stock') IS NULL")).scalar()
+
+    conn.execute(text("""
+        CREATE TABLE IF NOT EXISTS stock (
+            book_id INTEGER PRIMARY KEY REFERENCES livros(id) ON DELETE CASCADE,
+            quantity INTEGER NOT NULL CHECK (quantity >= 0)
+        )
+    """))
+
+    if stock_is_new:
+        added = conn.execute(text("INSERT INTO stock (book_id, quantity) SELECT id, 10 FROM livros")).rowcount
+        print(f"Tabela stock criada: {added} livros com 10 unidades.")

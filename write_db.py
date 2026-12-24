@@ -26,4 +26,11 @@ with engine.begin() as conn:
                 for t, a, p, g in books
             ],
         )
-        print("Livros inseridos!")
+        # Every book has a stock record (E2); the starting books get 10 copies (E3)
+        conn.execute(
+            text(
+                "INSERT INTO stock (book_id, quantity) SELECT id, 10 FROM livros "
+                "ON CONFLICT (book_id) DO NOTHING"
+            )
+        )
+        print("Livros inseridos, com 10 unidades de cada!")

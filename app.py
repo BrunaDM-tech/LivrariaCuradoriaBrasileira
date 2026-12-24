@@ -10,6 +10,7 @@ from ml_forecast.synopsis import generate_synopsis
 from models.bookstore import Bookstore, to_cart_book
 from modules.catalog import api as catalog
 from modules.orders import api as orders
+from modules.stock import api as stock
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
@@ -194,14 +195,25 @@ def checkout(cart, name, email):
         title = removed[0]._title if removed else f"O livro {error.book_id}"
         print(f'\n"{title}" saiu do catálogo e foi retirado do carrinho. Nada foi cobrado.')
         return
+    except orders.NotEnoughStock as error:
+        # C11: checked before the payment, so nothing is charged
+        print(f"\n{error}. Nada foi cobrado; ajuste o carrinho e tente de novo.")
+        return
 
     if not confirm_price_changes(cart, order):
         print("Compra cancelada. Nada foi cobrado.")
         return
 
     payment(order.total.to_reais())
-    # The customer, the order and its items are saved together (C13)
-    orders.save_order(order)
+    # The customer, the order and its items are saved together (C13), and the
+    # stock goes down in the same transaction (E5)
+    try:
+        orders.save_order(order)
+    except orders.NotEnoughStock as error:
+        # E6: someone bought the last copies between the check and now
+        print(f"\n{error}: outra cliente comprou os últimos exemplares agora há pouco.")
+        print("A compra não foi registrada e o pagamento será estornado.")
+        return
     cart.clear()
 
 
@@ -251,12 +263,18 @@ def add_book_to_catalog(bookstore_instance):
         author = input("Digite o autor do livro: ").strip()
         genre = input("Digite o gênero do livro: ").strip()
         price_text = input("Digite o preço do livro: ").strip().replace(",", ".")
+        stock_text = input("Quantos exemplares há em estoque? (Enter = 0): ").strip() or "0"
 
         try:
             price = float(price_text)
         except ValueError:
             print("Erro: O preço deve ser um número válido.\n")
             continue
+
+        if not stock_text.isdigit():
+            print("Erro: o estoque deve ser um número inteiro, 0 ou mais.\n")
+            continue
+        initial_stock = int(stock_text)
 
         if not title or not author or not genre or price <= 0:
             print("Erro: preencha todos os campos e use um preço maior que zero.\n")
@@ -267,6 +285,7 @@ def add_book_to_catalog(bookstore_instance):
         print(f"  Autor:  {author}")
         print(f"  Gênero: {genre}")
         print(f"  Preço:  R$ {price:.2f}")
+        print(f"  Estoque: {initial_stock}")
 
         answer = (
             input("Confirmar? (s = salvar, n = digitar de novo, c = cancelar): ")
@@ -282,6 +301,7 @@ def add_book_to_catalog(bookstore_instance):
         print("Vamos de novo.\n")
 
     book = catalog.create_book(title, author, price, genre)
+    stock.start_tracking(book.id, initial_stock)  # E2
     bookstore_instance.add_to_catalog(to_cart_book(book))
     print("Livro adicionado ao catálogo com sucesso!")
 
