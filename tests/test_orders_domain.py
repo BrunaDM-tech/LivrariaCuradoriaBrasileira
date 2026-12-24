@@ -66,3 +66,11 @@ def test_email_needs_an_at():
     # C6
     with pytest.raises(InvalidOrder):
         Order.new("Ana", "ana.test.com", [item()])
+
+
+def test_saved_order_is_read_back_without_checking_the_rules_again():
+    # An old row that breaks a rule must still be readable, not raise
+    old_item = OrderItem.from_saved(1, "Dom Casmurro", Money.from_reais("34.90"), 0)
+    order = Order.from_saved(" ", "sem-arroba", (), id=7, date="2020-01-01")
+    assert old_item.quantity == 0
+    assert (order.id, order.items, order.total) == (7, (), Money(0))

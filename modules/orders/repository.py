@@ -64,8 +64,9 @@ def find_by_id(order_id: int) -> Order | None:
             {"order_id": order_id},
         ).fetchall()
 
+    # from_saved: an old row that breaks a checkout rule is shown, not rejected
     items = tuple(
-        OrderItem(
+        OrderItem.from_saved(
             book_id=row.livro_id,
             title=row.titulo,
             unit_price=Money.from_reais(row.preco_unitario),
@@ -73,7 +74,7 @@ def find_by_id(order_id: int) -> Order | None:
         )
         for row in rows
     )
-    return Order(
+    return Order.from_saved(
         customer_name=header.nome,
         customer_email=header.email,
         items=items,

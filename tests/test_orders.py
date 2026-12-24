@@ -72,6 +72,31 @@ def test_old_order_with_one_line_per_copy_is_shown_as_saved(sample_order, admin_
             conn.execute(text("DELETE FROM clientes WHERE id = :id"), {"id": customer_id})
 
 
+def test_old_order_that_breaks_a_rule_is_still_shown(sample_order, admin_client):
+    # Saved before the email rule was checked; reading it must not return 500
+    book_id = sample_order["book_b"]["id"]
+    with engine.begin() as conn:
+        customer_id = conn.execute(
+            text("INSERT INTO clientes (nome, email) VALUES ('Old Customer', 'sem-arroba') RETURNING id")
+        ).scalar()
+        order_id = conn.execute(
+            text("INSERT INTO pedidos (cliente_id, data) VALUES (:c, '2026-01-01') RETURNING id"), {"c": customer_id}
+        ).scalar()
+        conn.execute(
+            text("INSERT INTO itens_pedidos (pedido_id, livro_id, quantidade, preco_unitario) VALUES (:o, :b, 1, 15.00)"),
+            {"o": order_id, "b": book_id},
+        )
+    try:
+        response = admin_client.get(f"/orders/{order_id}")
+        assert response.status_code == 200
+        assert response.json()["total"] == 15.0
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM itens_pedidos WHERE pedido_id = :id"), {"id": order_id})
+            conn.execute(text("DELETE FROM pedidos WHERE id = :id"), {"id": order_id})
+            conn.execute(text("DELETE FROM clientes WHERE id = :id"), {"id": customer_id})
+
+
 def test_delete_sold_book_returns_409(sample_order, admin_client):
     book_id = sample_order["book_a"]["id"]
 

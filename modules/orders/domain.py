@@ -53,6 +53,16 @@ class Money:
 ZERO = Money(0)
 
 
+def _without_checks(cls, **fields):
+    # Builds a frozen dataclass without running __post_init__. Used only to
+    # read saved data back: the rules apply when an order is placed, and an
+    # old row that breaks one must still be readable.
+    instance = object.__new__(cls)
+    for name, value in fields.items():
+        object.__setattr__(instance, name, value)
+    return instance
+
+
 @dataclass(frozen=True)
 class OrderItem:
     """A book in the order, with the price of the day it was bought (C7)."""
@@ -66,6 +76,11 @@ class OrderItem:
         if self.quantity < 1:
             raise InvalidOrder("A quantidade de cada livro precisa ser pelo menos 1")  # C3
 
+    @classmethod
+    def from_saved(cls, book_id: int, title: str, unit_price: Money, quantity: int) -> "OrderItem":
+        """An item read from the database, as it was saved."""
+        return _without_checks(cls, book_id=book_id, title=title, unit_price=unit_price, quantity=quantity)
+
     @property
     def subtotal(self) -> Money:
         return self.unit_price * self.quantity
@@ -75,9 +90,10 @@ class OrderItem:
 class Order:
     """The order aggregate: an order that exists is always valid.
 
-    Use Order.new to place an order. The constructor is also used to read
-    saved orders back, so it does not merge repeated books: orders saved
-    before step 3 have one line per copy.
+    Use Order.new to place an order and Order.from_saved to read one back.
+    from_saved does not merge repeated books (orders saved before step 3
+    have one line per copy) and does not check the rules again, so an old
+    order that breaks one is still shown instead of failing.
     """
 
     customer_name: str
@@ -105,6 +121,15 @@ class Order:
             else:
                 merged[item.book_id] = item
         return cls(customer_name.strip(), customer_email.strip(), tuple(merged.values()))
+
+    @classmethod
+    def from_saved(
+        cls, customer_name: str, customer_email: str, items: tuple[OrderItem, ...], id: int, date: str
+    ) -> "Order":
+        """An order read from the database, as it was saved."""
+        return _without_checks(
+            cls, customer_name=customer_name, customer_email=customer_email, items=items, id=id, date=date
+        )
 
     @property
     def total(self) -> Money:
