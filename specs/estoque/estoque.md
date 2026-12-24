@@ -157,7 +157,7 @@ Estas notas não são regras de negócio. Elas registram como as regras são gar
 - **Baixa sempre na mesma ordem.** Cada `UPDATE` trava a linha do livro até o fim do pedido. A baixa segue a ordem do id do livro: sem isso, um pedido de A e B e outro de B e A poderiam travar uma linha cada um e esperar o outro para sempre (*deadlock*), e o PostgreSQL cancelaria um deles com erro.
 - **Três camadas de proteção.** São três: a pergunta antes do pedido (mensagem amigável), o `UPDATE` atômico (a garantia) e o `CHECK (quantity >= 0)` da tabela (o próprio banco recusa um número negativo).
 - **Ligação com o catálogo.** `stock.book_id` referencia `livros(id)` com `ON DELETE CASCADE`. Apagar um livro nunca vendido apaga o estoque dele junto; um livro vendido continua sem poder ser apagado.
-- **Banco no Render (E3).** `create_db.py` cria a tabela `stock` e dá 10 unidades a cada livro **só na execução que cria a tabela**. Rodar de novo não muda nenhuma quantidade. Em produção, ele precisa rodar uma vez contra o banco do Render, antes do merge (ver o README).
+- **Banco no Render (E3).** `create_db.py` cria a tabela `stock` e dá 10 unidades a cada livro **só na execução que cria a tabela**. Rodar de novo não muda nenhuma quantidade. Em produção, ele precisa rodar uma vez contra o banco do Render, antes do merge (ver a seção "Deploy" do [guia de desenvolvimento](../../docs/desenvolvimento.md#deploy-render)).
 
 ## Fora do escopo
 

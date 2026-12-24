@@ -112,9 +112,9 @@ flowchart LR
 
 A seta tracejada é a entrega do evento: o estoque se inscreve em `OrderPlaced` e o barramento o chama. No código, quem importa é o estoque (`stock → events`), e nunca o contrário; por isso o estoque não depende dos pedidos.
 
-### Meta (depois da reestruturação)
+### Como os módulos conversam
 
-A API vira um **monólito modular**: continua sendo um único app com um único deploy, mas dividido em módulos. Cada módulo é um **bounded context** do DDD, com o seu próprio modelo e as suas próprias regras. As decisões estão nas [ADRs](adr/).
+A API é um **monólito modular**: um único app com um único deploy, dividido em módulos. Cada módulo é um **bounded context** do DDD, com o seu próprio modelo e as suas próprias regras. As decisões estão nas [ADRs](adr/).
 
 Os módulos se comunicam de **dois jeitos**, mostrados em dois diagramas separados.
 
@@ -130,7 +130,6 @@ flowchart TB
         catalog["<b>catalog</b><br/>Livros, gêneros e preço atual"]
         orders["<b>orders</b><br/>Agregado Order, itens e<br/>preço do momento da compra"]
         stock["<b>stock</b><br/>Quantidade disponível<br/>de cada livro"]
-        reports["<b>reports</b><br/>Mais vendidos e<br/>previsão de vendas"]
     end
 
     db[("PostgreSQL<br/>cada módulo com as suas tabelas")]
@@ -138,7 +137,6 @@ flowchart TB
     rotas --> catalog
     rotas --> orders
     rotas --> stock
-    rotas --> reports
 
     orders -->|"Quanto custa este livro?"| catalog
     orders -->|"Tem estoque suficiente?"| stock
@@ -177,3 +175,15 @@ Os dois jeitos aparecem na mesma compra: o pedido **pergunta** ao estoque antes 
 3. As dependências têm **uma só direção**: `orders` pode usar `catalog` e `stock`, mas nenhum dos dois usa `orders`. Todos podem usar `shared`, que não usa nenhum módulo.
 4. Um agregado se refere a outro **só pelo id** (o item do pedido guarda o id do livro, e não o livro inteiro).
 5. As regras 1 e 3 são verificadas no CI pelo import-linter (`.importlinter`). Para `main.py` e `app.py`, que não são pacotes, quem verifica é `tests/test_architecture.py`.
+
+A regra 2 ainda tem duas exceções, listadas abaixo. A tabela `stock` também está ligada à tabela `livros` por chave estrangeira (`ON DELETE CASCADE`). Isso é uma escolha consciente: é o banco garantindo a consistência, e nenhum módulo lê a tabela do outro por causa disso.
+
+### Próximos passos
+
+Estas peças não estão em nenhuma etapa do plano. Cada uma entra quando o problema que ela resolve passar a importar:
+
+| Peça | Problema que resolve |
+|---|---|
+| Módulo `reports` | Os mais vendidos ainda ficam em `database.py`, e a previsão de vendas em `main.py`, fora dos módulos. O relatório de mais vendidos também lê as tabelas `livros` e `itens_pedidos` direto (exceção à regra 2) |
+| Leitura de pedido sem o `JOIN` com `livros` | Para mostrar o título de cada item, o módulo de pedidos lê a tabela do catálogo (exceção à regra 2). O item poderia guardar o título do dia da compra, como já guarda o preço |
+| `POST /orders` idempotente | Dois cliques em "Finalizar compra" criam dois pedidos e dão baixa duas vezes no estoque |
