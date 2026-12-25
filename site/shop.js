@@ -191,6 +191,27 @@ document.querySelector("#start-checkout").addEventListener("click", () => {
 
 document.querySelector("#back-to-cart").addEventListener("click", () => showCartStep("cart"));
 
+/* ---------- Idempotency key (checkout rules C15 to C18) ---------- */
+
+// If the order reached the server but the answer was lost, the customer
+// tries again. Sending the same key makes the server return the order it
+// already placed instead of placing a second one. The key is kept with the
+// exact order it was made for: the same order reuses it (even after a page
+// reload), and any change to the cart or the customer data gets a new key.
+const ATTEMPT_STORAGE = "checkoutAttempt";
+
+function idempotencyKeyFor(bodyText) {
+  try {
+    const attempt = JSON.parse(localStorage.getItem(ATTEMPT_STORAGE));
+    if (attempt && attempt.body === bodyText) return attempt.key;
+  } catch {
+    // Nothing saved, or not JSON: make a new key below
+  }
+  const key = crypto.randomUUID();
+  localStorage.setItem(ATTEMPT_STORAGE, JSON.stringify({ key, body: bodyText }));
+  return key;
+}
+
 checkoutForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = document.querySelector("#confirm-order");
@@ -200,14 +221,15 @@ checkoutForm.addEventListener("submit", async (event) => {
     customer_email: document.querySelector("#customer-email").value.trim(),
     items: readCart().map((item) => ({ book_id: item.id, quantity: item.quantity })),
   };
+  const bodyText = JSON.stringify(body);
 
   checkoutError.hidden = true;
   button.disabled = true;
   try {
     const response = await fetch("/orders", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKeyFor(bodyText) },
+      body: bodyText,
     });
 
     if (!response.ok) {
@@ -229,12 +251,16 @@ checkoutForm.addEventListener("submit", async (event) => {
     document.querySelector("#order-done-text").textContent =
       `Pagamento via ${payment} confirmado. Pedido nº ${order.id}, total de ${currency.format(order.total)}.`;
     saveCart([]);
+    localStorage.removeItem(ATTEMPT_STORAGE); // the next order gets a new key
     checkoutForm.reset();
     showCartStep("done");
     loadBooks(); // the stock went down, so the "Esgotado" labels may change
   } catch (error) {
+    // No answer: the order may or may not have been placed. Trying again
+    // with the same key is safe either way.
     console.error(error);
-    checkoutError.textContent = "Não foi possível finalizar a compra. Tente de novo.";
+    checkoutError.textContent =
+      "Não foi possível confirmar a compra. Pode tentar de novo: se o pedido já tiver sido feito, ele não será repetido.";
     checkoutError.hidden = false;
   } finally {
     button.disabled = false;
