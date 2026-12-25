@@ -12,7 +12,7 @@ Tudo o que o site, a API e a aplicação de terminal fazem. A visão geral do pr
 - Tocar num livro abre os **detalhes**: autor, gênero, preço e a **sinopse por IA** (sem `ANTHROPIC_API_KEY` no servidor, aparece "Sinopse indisponível no momento.").
 - **Estoque na vitrine**: um livro sem exemplares aparece como **Esgotado** e não pode ir para o carrinho. Com 3 unidades ou menos, aparece "Restam N unidades".
 - **Carrinho** (botão 🛒 no topo): adicionar livros, mudar a quantidade (até o que há em estoque) e ver o total. Ele fica guardado no navegador (`localStorage`), então não some ao recarregar a página.
-- **Finalizar compra**: nome, e-mail e forma de pagamento (cartão de crédito, PIX ou boleto). O pedido é gravado pela rota `POST /orders` e o número aparece na confirmação. Se o estoque acabou enquanto a cliente comprava, aparece "Estoque insuficiente para *título*". O pagamento é **simulado**.
+- **Finalizar compra**: nome, e-mail e forma de pagamento (cartão de crédito, PIX ou boleto). O pedido é gravado pela rota `POST /orders` e o número aparece na confirmação. Se o estoque acabou enquanto a cliente comprava, aparece "Estoque insuficiente para *título*". Se a resposta não chegar (a internet caiu, por exemplo), a cliente pode tentar de novo sem medo: o site reenvia a mesma chave de idempotência e o pedido não é repetido. O pagamento é **simulado**.
 - **Área do Admin** (link 🔒 no topo, endereço `/#admin`), protegida pela `ADMIN_API_KEY`:
   - **Catálogo** com **editar** e **remover** livro (livro já vendido não pode ser removido);
   - **Estoque**: a quantidade de cada livro (os esgotados primeiro) e um campo para **repor** exemplares;
@@ -38,7 +38,7 @@ As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas ao
 - **Remover** um livro. Livros que já foram vendidos não podem ser apagados, para não quebrar o histórico de pedidos (resposta `409`).
 - **Proteger as rotas de admin** (cadastrar, atualizar, remover, repor estoque, consultar pedido, mais vendidos e previsão de vendas) com uma chave enviada no cabeçalho `X-API-Key`. O catálogo e a criação de pedidos continuam públicos.
 - Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos, clientes, itens e livros).
-- **Criar um pedido** (finalizar a compra): cadastra o cliente, grava o pedido com os itens e **dá baixa no estoque**, tudo numa transação só. O preço de cada livro vem do banco, nunca do pedido enviado. Sem estoque suficiente, a resposta é `409` e nada é gravado; isso vale também quando duas clientes disputam o último exemplar ao mesmo tempo.
+- **Criar um pedido** (finalizar a compra): cadastra o cliente, grava o pedido com os itens e **dá baixa no estoque**, tudo numa transação só. O preço de cada livro vem do banco, nunca do pedido enviado. Sem estoque suficiente, a resposta é `409` e nada é gravado; isso vale também quando duas clientes disputam o último exemplar ao mesmo tempo. Com o cabeçalho `Idempotency-Key`, um pedido enviado de novo devolve o pedido já feito, em vez de criar outro.
 - Relatório de **livros mais vendidos**, com quantidade vendida e valor total de cada livro (`JOIN` + `GROUP BY` + `SUM`).
 - **Sinopse por IA** de um livro (API da Anthropic). Cada livro é gerado uma vez só e fica guardado na memória do servidor, para não pagar de novo pela mesma sinopse.
 - **Previsão de vendas** do próximo mês para cada livro (rota de admin), com a mesma regressão linear e o mesmo histórico **simulado** da aplicação de terminal.

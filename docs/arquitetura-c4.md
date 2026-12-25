@@ -186,4 +186,4 @@ Estas peças não estão em nenhuma etapa do plano. Cada uma entra quando o prob
 |---|---|
 | Módulo `reports` | Os mais vendidos ainda ficam em `database.py`, e a previsão de vendas em `main.py`, fora dos módulos. O relatório de mais vendidos também lê as tabelas `livros` e `itens_pedidos` direto (exceção à regra 2) |
 | Leitura de pedido sem o `JOIN` com `livros` | Para mostrar o título de cada item, o módulo de pedidos lê a tabela do catálogo (exceção à regra 2). O item poderia guardar o título do dia da compra, como já guarda o preço |
-| `POST /orders` idempotente | Dois cliques em "Finalizar compra" criam dois pedidos e dão baixa duas vezes no estoque |
+| Expirar chaves de idempotência | As chaves do `POST /orders` ficam guardadas para sempre na tabela `order_requests`. Quando ela crescer, as chaves com mais de alguns dias podem ser apagadas, porque ninguém tenta de novo uma compra tão antiga |

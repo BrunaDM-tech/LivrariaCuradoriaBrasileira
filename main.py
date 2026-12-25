@@ -2,7 +2,7 @@ import os
 import secrets
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Security
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response, Security
 from fastapi.responses import FileResponse
 from fastapi.security import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
@@ -207,12 +207,35 @@ def get_order(order_id: int):
     responses={
         404: {"description": "Livro não encontrado"},
         409: {"description": "Estoque insuficiente"},
+        422: {"description": "Dados inválidos, ou chave de idempotência já usada com outro pedido"},
     },
 )
-def create_order(order: OrderCreate):
+def create_order(
+    order: OrderCreate,
+    response: Response,
+    idempotency_key: str | None = Header(
+        default=None,
+        min_length=1,
+        max_length=255,
+        description=(
+            "Opcional. Um valor único por compra (por exemplo, um UUID). Se o mesmo pedido "
+            "for enviado de novo com a mesma chave, a resposta é o pedido já feito, sem "
+            "gravar nada de novo."
+        ),
+    ),
+):
     lines = [(item.book_id, item.quantity) for item in order.items]
     try:
-        placed = orders.place_order(order.customer_name, order.customer_email, lines)
+        if idempotency_key is None:
+            # C19: without a key, as before
+            placed = orders.place_order(order.customer_name, order.customer_email, lines)
+        else:
+            placed, replayed = orders.place_order_once(
+                order.customer_name, order.customer_email, lines, idempotency_key
+            )
+            if replayed:
+                # C15: same answer as the first time, flagged as a repeat
+                response.headers["Idempotent-Replayed"] = "true"
     except orders.UnknownBook as error:
         raise HTTPException(status_code=404, detail=f"Livro {error.book_id} não encontrado")
     except orders.InvalidOrder as error:
@@ -220,6 +243,12 @@ def create_order(order: OrderCreate):
     except orders.NotEnoughStock as error:
         # C11, E4, E6
         raise HTTPException(status_code=409, detail=str(error))
+    except orders.IdempotencyKeyReused:
+        # C16
+        raise HTTPException(
+            status_code=422,
+            detail="Esta chave de idempotência já foi usada com outro pedido",
+        )
     return to_order_response(placed)
 
 

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml)
 
-Loja on-line de literatura brasileira: catálogo, carrinho, checkout, estoque e área de administração. É um **monólito modular** em Python, com as regras de negócio modeladas com **DDD**, escrito a partir de **especificações** e coberto por **114 testes** automatizados.
+Loja on-line de literatura brasileira: catálogo, carrinho, checkout, estoque e área de administração. É um **monólito modular** em Python, com as regras de negócio modeladas com **DDD**, escrito a partir de **especificações** e coberto por **122 testes** automatizados.
 
 **No ar:** [site](https://livrariacuradoriabrasileira.onrender.com/) · [API (Swagger)](https://livrariacuradoriabrasileira.onrender.com/docs) · [catálogo em JSON](https://livrariacuradoriabrasileira.onrender.com/books)
 
@@ -62,7 +62,7 @@ flowchart LR
 | Módulo | Responsabilidade | Tabelas | Usa |
 |---|---|---|---|
 | `catalog` | Livros, gêneros e preço atual | `livros` | — |
-| `orders` | Pedido, itens, cliente e o preço do dia da compra | `pedidos`, `itens_pedidos`, `clientes` | `catalog`, `stock` |
+| `orders` | Pedido, itens, cliente e o preço do dia da compra | `pedidos`, `itens_pedidos`, `clientes`, `order_requests` | `catalog`, `stock` |
 | `stock` | Quantos exemplares de cada livro existem | `stock` | — (só reage a eventos) |
 | `shared` | Barramento de eventos e os eventos de domínio | — | — |
 
@@ -104,6 +104,7 @@ sequenceDiagram
 | Monólito modular, e não microsserviços | Separar as regras sem pagar por rede, deploys e bancos separados | Os módulos dividem um processo e um banco; a disciplina vem do CI | [ADR 001](docs/adr/001-monolito-modular.md) |
 | Evento de domínio num barramento em memória | O estoque muda só pelas mãos do próprio módulo, reagindo ao pedido | Se o servidor cair no meio, o evento se perde; o risco é pequeno porque a entrega é síncrona e na mesma transação | [ADR 002](docs/adr/002-eventos-de-dominio-em-memoria.md) |
 | Baixa de estoque na transação do pedido | Pedido sem baixa, ou baixa sem pedido, não existe | O pedido e o estoque ficam no mesmo banco | [Spec do estoque](specs/estoque/estoque.md) |
+| Chave de idempotência no `POST /orders`, guardada na transação do pedido | Uma nova tentativa depois de uma resposta perdida não cria outro pedido | As chaves ficam guardadas para sempre; expirar as antigas fica para quando a tabela crescer | [Spec do checkout](specs/pedidos/checkout.md) |
 
 **Ficou de fora, de propósito:** Kafka ou outra fila, microsserviços, o Outbox Pattern e um módulo de pagamentos. Nenhum deles resolve um problema que a loja tem hoje; as ADRs registram quando passariam a valer a pena.
 
@@ -115,12 +116,13 @@ sequenceDiagram
 |---|---|---|
 | Duas clientes compram o último exemplar ao mesmo tempo | `UPDATE ... WHERE quantity >= :q`: o banco trava a linha, e a segunda compra confere de novo e recebe `409` | `test_two_customers_at_the_same_time_for_the_last_copy` |
 | Compras dos mesmos livros em ordens opostas travavam uma à outra (*deadlock*), achado em revisão | A baixa segue sempre a ordem do id do livro | `test_orders_with_the_same_books_in_opposite_order_do_not_deadlock` |
+| A resposta da compra se perdia (servidor acordando, internet caindo), a cliente tentava de novo e o pedido podia sair em dobro | O site envia uma chave de idempotência e a reusa nas novas tentativas; a chave primária no banco barra o segundo pedido, mesmo com os dois envios ao mesmo tempo | `test_same_key_at_the_same_time_places_one_order` |
 | Um pedido que falhava deixava o cliente gravado sem pedido | Cliente, pedido, itens e estoque numa transação só | `test_failed_order_leaves_no_customer` |
 | `0,1 + 0,2` dava `0,30000000000000004` com `float` | Value Object `Money`, em centavos inteiros | `test_money_adds_cents_exactly` |
 | No terminal, a cliente pagava o preço do carrinho, e o pedido era gravado com o preço novo | O pedido é montado e conferido **antes** do pagamento | `test_price_change_is_shown_and_the_new_price_is_paid` |
 | Um pedido antigo que quebra uma regra nova derrubava a consulta com erro `500` | Pedidos lidos do banco não passam de novo pelas regras de criação | `test_old_order_that_breaks_a_rule_is_still_shown` |
 
-Cada teste confere o cenário completo. Os de concorrência e de deadlock foram rodados também **sem** a correção, para confirmar que falham.
+Cada teste confere o cenário completo. Os de concorrência, de deadlock e de idempotência foram rodados também **sem** a correção, para confirmar que falham.
 
 ---
 
@@ -147,11 +149,12 @@ O plano das etapas, com o problema que cada peça resolve, está em [`docs/READM
 |---|---|---|
 | Domínio, sem banco | 19 | Regras do agregado `Order`, do `Money`, do estoque e do barramento |
 | Estoque e concorrência | 21 | Cada cenário da spec do estoque, com threads disputando o mesmo livro |
+| Idempotência | 8 | Pedido repetido com a mesma chave, chave reusada com outro pedido e dois envios simultâneos |
 | API e integração | 53 | Rotas, banco, chave de admin, checkout, site e sinopse (com a IA trocada por uma função falsa) |
 | Terminal, arquitetura e configuração | 9 | Compra no terminal, fronteiras de `main.py` e `app.py` e a URL do banco |
 | Documentação | 12 | Links de cada página de `docs/`, `specs/` e do README, e todo teste descrito em `docs/testes.md` |
 
-A cada pull request, o CI sobe um PostgreSQL, cria as tabelas, roda os **114 testes** e o `lint-imports`, com 4 contratos de fronteira. O Render só publica depois do CI verde. O que cada teste verifica está em [`docs/testes.md`](docs/testes.md).
+A cada pull request, o CI sobe um PostgreSQL, cria as tabelas, roda os **122 testes** e o `lint-imports`, com 4 contratos de fronteira. O Render só publica depois do CI verde. O que cada teste verifica está em [`docs/testes.md`](docs/testes.md).
 
 ---
 
@@ -165,7 +168,7 @@ main.py      rotas HTTP          app.py    aplicação de terminal
 site/        loja e área do admin
 specs/       o que o sistema faz (regras e cenários)
 docs/        como e por quê (C4, ADRs, API, testes, guia)
-tests/       114 testes
+tests/       122 testes
 ```
 
 ---
@@ -188,7 +191,6 @@ O site abre em <http://localhost:8000>. Sem Docker, banco de testes e deploy: [g
 
 - O **pagamento é simulado**: o site mostra a forma escolhida, mas nada é cobrado.
 - O histórico da **previsão de vendas é simulado**, gerado a partir do título; a regressão linear é real.
-- Dois cliques em "Finalizar compra" criam **dois pedidos**. A correção é tornar o `POST /orders` idempotente.
 - A leitura de um pedido ainda faz `JOIN` com a tabela `livros`, do catálogo, e o relatório de mais vendidos ainda fica fora dos módulos.
 
 ---

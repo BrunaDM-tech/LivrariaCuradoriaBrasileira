@@ -151,6 +151,7 @@ Remove-Item Env:DATABASE_URL
 > Não pule o `Remove-Item`: enquanto a variável existir, os testes rodariam no banco de produção.
 
 - **Estoque (etapa 4):** rode o mesmo comando acima **uma vez** contra o banco do Render, **antes** do merge. Ele cria a tabela `stock` e dá 10 unidades a cada livro que já existe; as outras tabelas não mudam. O código antigo ignora a tabela nova, então o site continua no ar. Se o merge viesse antes, o deploy automático publicaria o código novo, e as rotas de livros e pedidos dariam erro até a tabela existir.
+- **Idempotência:** do mesmo jeito, rode o comando acima **antes** do merge. Ele cria a tabela `order_requests` e não muda as outras. Sem ela, o `POST /orders` com o cabeçalho `Idempotency-Key`, que o site passa a enviar, daria erro.
 
 ## Estrutura de pastas
 
@@ -171,9 +172,9 @@ LivrariaCuradoriaBrasileira/
 │   │   ├── domain.py     # Book e os erros do catálogo
 │   │   └── repository.py # Consultas SQL da tabela livros
 │   ├── orders/
-│   │   ├── api.py        # Porta de entrada pública: fazer e consultar pedidos
+│   │   ├── api.py        # Porta de entrada pública: fazer (com ou sem chave de idempotência) e consultar pedidos
 │   │   ├── domain.py     # Agregado Order, OrderItem e o Value Object Money
-│   │   └── repository.py # Grava cliente, pedido e itens na transação do pedido
+│   │   └── repository.py # Grava cliente, pedido, itens e a chave de idempotência na transação do pedido
 │   ├── stock/
 │   │   ├── api.py        # Porta de entrada pública: perguntar e repor; ouve OrderPlaced
 │   │   ├── domain.py     # StockItem e os erros do estoque
@@ -213,7 +214,7 @@ LivrariaCuradoriaBrasileira/
 │   └── workflows/
 │       └── ci.yml        # CI: roda os testes a cada push e pull request na main
 └── tests/
-    ├── conftest.py          # Chave de teste e fixture admin_client
+    ├── conftest.py          # Chave de teste e fixtures admin_client e make_book
     ├── test_admin_auth.py   # Testes da chave das rotas de admin
     ├── test_api.py          # Testes das rotas de livros e /health
     ├── test_architecture.py # Fronteiras entre módulos em main.py e app.py
@@ -221,6 +222,7 @@ LivrariaCuradoriaBrasileira/
     ├── test_checkout.py     # Testes da criação de pedidos (POST /orders)
     ├── test_database_url.py # Testes do ajuste da DATABASE_URL
     ├── test_forecast.py     # Testes da previsão de vendas
+    ├── test_idempotency.py  # Checkout idempotente (C15 a C19)
     ├── test_orders.py       # Testes das rotas de pedidos e mais vendidos
     ├── test_orders_domain.py # Regras do pedido, sem banco
     ├── test_stock.py        # Cenários da spec do estoque, mais C11 e C12
@@ -233,7 +235,7 @@ LivrariaCuradoriaBrasileira/
 
 ### Banco de dados
 
-`create_db.py` cria cinco tabelas:
+`create_db.py` cria seis tabelas:
 
 | Tabela          | Colunas                                                        |
 |-----------------|----------------------------------------------------------------|
@@ -242,8 +244,11 @@ LivrariaCuradoriaBrasileira/
 | `clientes`      | `id`, `nome`, `email`                                          |
 | `pedidos`       | `id`, `cliente_id` → `clientes`, `data`                        |
 | `itens_pedidos` | `id`, `pedido_id` → `pedidos`, `livro_id` → `livros`, `quantidade`, `preco_unitario` |
+| `order_requests` | `idempotency_key` (chave primária), `request_hash`, `order_id` → `pedidos` (apagado junto com o pedido), `created_at` |
 
 A tabela `stock` tem nome em inglês porque nasceu com o módulo `stock`, na etapa 4. Na execução que cria essa tabela, cada livro que já existe ganha 10 unidades. Rodar `create_db.py` de novo não muda nenhuma quantidade.
+
+A tabela `order_requests` guarda cada chave de idempotência com o resumo (SHA-256) do pedido que ela criou. A chave primária é o que impede dois pedidos com a mesma chave, mesmo quando os dois chegam ao mesmo tempo. As chaves não expiram.
 
 ## Tecnologias
 

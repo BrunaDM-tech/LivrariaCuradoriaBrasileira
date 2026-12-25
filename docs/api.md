@@ -18,7 +18,7 @@ Rodando localmente, use <http://localhost:8000/docs> e <http://localhost:8000/re
 | `DELETE` | `/books/{book_id}`  | Remove um livro (livro já vendido dá `409`) 🔒         | `204`, `401`, `404`, `409` |
 | `POST`   | `/stock/{book_id}/restock` | Repõe exemplares de um livro 🔒                 | `200`, `401`, `404`, `422` |
 | `GET`    | `/orders/{order_id}` | Mostra um pedido com o cliente, os livros e o total 🔒 | `200`, `401`, `404` |
-| `POST`   | `/orders`           | Cria um pedido (finaliza a compra)                     | `201`, `404`, `409`, `422` |
+| `POST`   | `/orders`           | Cria um pedido (finaliza a compra); aceita `Idempotency-Key` | `201`, `404`, `409`, `422` |
 | `GET`    | `/reports/best-sellers` | Ranking dos livros mais vendidos (`?limit=`, de 1 a 50, padrão 5) 🔒 | `200`, `401`, `422` |
 | `GET`    | `/reports/sales-forecast` | Previsão de vendas do próximo mês, da maior para a menor 🔒 | `200`, `401` |
 | `GET`    | `/health`           | Verifica se a API está no ar (`{"status": "ok"}`)      | `200`                |
@@ -80,6 +80,22 @@ A resposta é o estoque novo: `{ "book_id": 5, "quantity": 15, "available": true
 ```
 
 O nome não pode ser vazio, o e-mail precisa ter `@`, o carrinho precisa ter pelo menos um livro e a quantidade precisa ser 1 ou mais (senão a resposta é `422`). Um livro que não existe dá `404`. Sem estoque suficiente de algum livro, a resposta é `409` com a mensagem `"Estoque insuficiente para <título>"`. A resposta é o pedido criado, no mesmo formato de `GET /orders/{order_id}`. O mesmo livro aparece numa linha só, com as quantidades somadas. O cliente, o pedido, os itens e a baixa no estoque são gravados juntos: se algo falhar, nada é gravado.
+
+**Cabeçalho `Idempotency-Key` de `POST /orders`** (opcional, de 1 a 255 caracteres): protege contra pedidos repetidos quando a resposta se perde e a cliente tenta de novo. O site envia um UUID novo a cada compra e reusa o mesmo enquanto a cliente tentar de novo o mesmo pedido. As regras estão na [spec do checkout](../specs/pedidos/checkout.md) (C15 a C19).
+
+| Situação | Resposta |
+|---|---|
+| Chave nova | O pedido é criado normalmente (`201`) |
+| Mesma chave e mesmo pedido | `201` com o pedido **já criado** e o cabeçalho `Idempotent-Replayed: true`. Nada é gravado de novo |
+| Mesma chave e pedido diferente | `422` com a mensagem `"Esta chave de idempotência já foi usada com outro pedido"` |
+| Chave usada numa tentativa que falhou (`404`, `409`, `422`) | A chave continua livre: a próxima tentativa pode criar o pedido |
+| Sem o cabeçalho | Cada envio cria um pedido novo, como antes |
+
+"Mesmo pedido" quer dizer mesmo nome, mesmo e-mail e os mesmos livros com as mesmas quantidades, em qualquer ordem: 1 + 1 exemplares de um livro é o mesmo pedido que 2.
+
+```
+Idempotency-Key: 3f1c9a52-7d0e-4b8a-9f61-2c5e8d4a1b70
+```
 
 **Exemplo de resposta de `GET /orders/1`:**
 

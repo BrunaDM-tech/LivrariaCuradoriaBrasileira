@@ -21,37 +21,7 @@ client = TestClient(app)
 ROOT = Path(__file__).resolve().parent.parent
 
 
-@pytest.fixture
-def make_book(admin_client):
-    """Create books with a given stock; remove them and their orders afterwards."""
-    created = []
-
-    def make(title, stock=None):
-        body = {"title": title, "author": "Author", "price": 30.0, "genre": "Romance"}
-        if stock is not None:
-            body["stock"] = stock
-        book = admin_client.post("/books", json=body).json()
-        created.append(book["id"])
-        return book
-
-    yield make
-
-    with engine.begin() as conn:
-        order_ids = [
-            row[0]
-            for row in conn.execute(
-                text("SELECT DISTINCT pedido_id FROM itens_pedidos WHERE livro_id = ANY(:ids)"), {"ids": created}
-            )
-        ]
-        customer_ids = [
-            row[0]
-            for row in conn.execute(text("SELECT cliente_id FROM pedidos WHERE id = ANY(:ids)"), {"ids": order_ids})
-        ]
-        conn.execute(text("DELETE FROM itens_pedidos WHERE pedido_id = ANY(:ids)"), {"ids": order_ids})
-        conn.execute(text("DELETE FROM pedidos WHERE id = ANY(:ids)"), {"ids": order_ids})
-        conn.execute(text("DELETE FROM clientes WHERE id = ANY(:ids)"), {"ids": customer_ids})
-        # ON DELETE CASCADE removes the stock rows too
-        conn.execute(text("DELETE FROM livros WHERE id = ANY(:ids)"), {"ids": created})
+# The make_book fixture is in conftest.py, shared with test_idempotency.py
 
 
 def buy(*lines, email="ana@stock.test"):

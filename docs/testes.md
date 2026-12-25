@@ -135,6 +135,18 @@ Os testes automatizados ficam na pasta [`tests/`](../tests) e usam **pytest** co
 | `test_removing_an_unsold_book_removes_its_stock` | Apagar um livro nunca vendido apaga o estoque dele junto |
 | `test_running_create_db_again_keeps_every_quantity` | Rodar `create_db.py` de novo não muda nenhuma quantidade (E3) |
 
+**`tests/test_idempotency.py`** (checkout idempotente; um teste por regra C15 a C19 da [spec do checkout](../specs/pedidos/checkout.md)):
+
+| Teste | O que verifica |
+|---|---|
+| `test_same_order_sent_again_returns_the_order_already_placed` | O mesmo pedido com a mesma chave devolve o pedido já feito, com `Idempotent-Replayed: true`, sem gravar cliente novo nem baixar o estoque de novo (C15) |
+| `test_same_order_written_differently_is_the_same_request` | 1 + 1 exemplares de um livro é o mesmo pedido que 2 (C14, C15) |
+| `test_same_key_with_a_different_order_returns_422` | A mesma chave com outro pedido dá `422` e não grava nada (C16) |
+| `test_same_key_at_the_same_time_places_one_order` | Dois envios com a mesma chave, ao mesmo tempo, gravam um pedido só e recebem o mesmo número; o estoque baixa uma vez (C17) |
+| `test_failed_attempt_does_not_use_up_the_key` | Uma tentativa que deu `409` não ocupa a chave: depois da reposição, a mesma chave cria o pedido (C18) |
+| `test_without_a_key_each_request_is_a_new_order` | Sem chave, cada envio é um pedido novo (C19) |
+| `test_key_must_have_1_to_255_characters` | Chave vazia ou com mais de 255 caracteres dá `422` e não muda o estoque |
+
 **`tests/test_stock_domain.py`** (regras do estoque e barramento de eventos, sem banco):
 
 | Teste | O que verifica |
@@ -178,7 +190,7 @@ Os testes automatizados ficam na pasta [`tests/`](../tests) e usam **pytest** co
 
 Os testes que cadastram, atualizam ou removem livros usam a fixture `admin_client`, que envia uma chave criada só para os testes.
 
-Os testes de pedidos usam uma **fixture** (`sample_order`) que cria 2 livros com 10 unidades em estoque, 1 cliente e 1 pedido antes do teste e apaga tudo depois. Os testes de estoque usam a fixture `make_book`, que cria cada livro com o estoque do cenário e, no fim, apaga os livros e os pedidos deles.
+Os testes de pedidos usam uma **fixture** (`sample_order`) que cria 2 livros com 10 unidades em estoque, 1 cliente e 1 pedido antes do teste e apaga tudo depois. Os testes de estoque e de idempotência usam a fixture `make_book` (em `tests/conftest.py`), que cria cada livro com o estoque do cenário e, no fim, apaga os livros e os pedidos deles; as chaves de idempotência desses pedidos saem junto, pelo `ON DELETE CASCADE`.
 
 Os testes rodam em um **banco separado** (`livraria_test`) para não mexer nos dados do banco `livraria`. Todos apagam o que criam, então o banco de testes fica limpo.
 

@@ -1,9 +1,52 @@
 from datetime import date
+from typing import NamedTuple
 
+from psycopg.errors import UniqueViolation
 from sqlalchemy import Connection, text
+from sqlalchemy.exc import IntegrityError
 
 from database import engine
 from modules.orders.domain import Money, Order, OrderItem
+
+
+class KeyAlreadySaved(Exception):
+    """Another request saved this idempotency key first (C17)."""
+
+
+class SavedRequest(NamedTuple):
+    request_hash: str
+    order_id: int
+
+
+def find_request(idempotency_key: str) -> SavedRequest | None:
+    with engine.connect() as conn:
+        row = conn.execute(
+            text("SELECT request_hash, order_id FROM order_requests WHERE idempotency_key = :key"),
+            {"key": idempotency_key},
+        ).first()
+    return SavedRequest(row.request_hash, row.order_id) if row else None
+
+
+def save_request(tx: Connection, idempotency_key: str, request_hash: str, order_id: int) -> None:
+    """Write the key down in the order's transaction.
+
+    The key is the table's primary key. If another request with the same key
+    is saving at the same time, PostgreSQL makes this INSERT wait for it; if
+    that request commits, the INSERT fails, and the caller's whole
+    transaction (customer, order, items and stock) is undone.
+    """
+    try:
+        tx.execute(
+            text(
+                "INSERT INTO order_requests (idempotency_key, request_hash, order_id) "
+                "VALUES (:key, :hash, :order_id)"
+            ),
+            {"key": idempotency_key, "hash": request_hash, "order_id": order_id},
+        )
+    except IntegrityError as error:
+        if isinstance(error.orig, UniqueViolation):
+            raise KeyAlreadySaved() from error
+        raise
 
 
 def transaction():
