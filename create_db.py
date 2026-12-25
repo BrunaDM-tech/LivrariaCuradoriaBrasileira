@@ -43,6 +43,21 @@ with engine.begin() as conn:
         )
     """))
 
+    # The title of the day it was bought (checkout rule C20), so reading an
+    # order does not need the catalog's table. Left nullable on purpose: this
+    # runs before the merge, while the old code still saves items without a
+    # title (expand and contract). The UPDATE fills old items with the title
+    # the book has now, and running this again fills any item saved in the
+    # minutes between this migration and the deploy.
+    conn.execute(text("ALTER TABLE itens_pedidos ADD COLUMN IF NOT EXISTS titulo TEXT"))
+    filled = conn.execute(text("""
+        UPDATE itens_pedidos SET titulo = livros.titulo
+        FROM livros
+        WHERE livros.id = itens_pedidos.livro_id AND itens_pedidos.titulo IS NULL
+    """)).rowcount
+    if filled:
+        print(f"Título gravado em {filled} itens de pedidos antigos.")
+
     # Stock module (step 4). Safe to run again: the 10 starting copies (E3)
     # are given only on the run that creates the table, so a later run never
     # changes a quantity.

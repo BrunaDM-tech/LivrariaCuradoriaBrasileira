@@ -72,12 +72,13 @@ def _insert_items(conn, order_id: int, items: tuple[OrderItem, ...]) -> None:
     for item in items:
         conn.execute(
             text(
-                "INSERT INTO itens_pedidos (pedido_id, livro_id, quantidade, preco_unitario) "
-                "VALUES (:order_id, :book_id, :quantity, :price)"
+                "INSERT INTO itens_pedidos (pedido_id, livro_id, titulo, quantidade, preco_unitario) "
+                "VALUES (:order_id, :book_id, :title, :quantity, :price)"
             ),
             {
                 "order_id": order_id,
                 "book_id": item.book_id,
+                "title": item.title,  # C20: the title of the day, like the price (C7)
                 "quantity": item.quantity,
                 "price": item.unit_price.to_decimal(),
             },
@@ -98,15 +99,14 @@ def find_by_id(order_id: int) -> Order | None:
         if header is None:
             return None
 
-        # The title is read from the catalog's table, as before step 3
+        # C20: the title saved with the item, so this module never reads the
+        # catalog's table (rule 2 of docs/arquitetura-c4.md)
         rows = conn.execute(
             text(
-                "SELECT itens_pedidos.livro_id, livros.titulo, itens_pedidos.quantidade, "
-                "itens_pedidos.preco_unitario "
+                "SELECT livro_id, titulo, quantidade, preco_unitario "
                 "FROM itens_pedidos "
-                "JOIN livros ON livros.id = itens_pedidos.livro_id "
-                "WHERE itens_pedidos.pedido_id = :order_id "
-                "ORDER BY itens_pedidos.id"
+                "WHERE pedido_id = :order_id "
+                "ORDER BY id"
             ),
             {"order_id": order_id},
         ).fetchall()

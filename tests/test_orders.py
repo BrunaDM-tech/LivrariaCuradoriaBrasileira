@@ -1,3 +1,7 @@
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
@@ -7,6 +11,7 @@ from main import app
 from modules.orders import api as orders
 
 client = TestClient(app)
+ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
@@ -46,6 +51,17 @@ def test_get_order_returns_customer_books_and_total(sample_order, admin_client):
     assert order["total"] == expected_total
 
 
+def test_order_keeps_the_title_of_the_day_it_was_bought(sample_order, admin_client):
+    # C20: like the price (C7), the title is saved with the item
+    book = sample_order["book_a"]
+    fields = {"title": "Test Book A, revised edition", "author": book["author"], "price": book["price"], "genre": book["genre"]}
+    assert admin_client.put(f"/books/{book['id']}", json=fields).status_code == 200
+
+    order = admin_client.get(f"/orders/{sample_order['order_id']}").json()
+
+    assert [item["title"] for item in order["items"]] == ["Test Book A", "Test Book B"]
+
+
 def test_old_order_with_one_line_per_copy_is_shown_as_saved(sample_order, admin_client):
     # Orders saved before step 3 have one line per copy of the same book
     book_id = sample_order["book_b"]["id"]
@@ -58,7 +74,7 @@ def test_old_order_with_one_line_per_copy_is_shown_as_saved(sample_order, admin_
         ).scalar()
         for _ in range(2):
             conn.execute(
-                text("INSERT INTO itens_pedidos (pedido_id, livro_id, quantidade, preco_unitario) VALUES (:o, :b, 1, 15.00)"),
+                text("INSERT INTO itens_pedidos (pedido_id, livro_id, titulo, quantidade, preco_unitario) VALUES (:o, :b, 'Test Book B', 1, 15.00)"),
                 {"o": order_id, "b": book_id},
             )
     try:
@@ -83,13 +99,40 @@ def test_old_order_that_breaks_a_rule_is_still_shown(sample_order, admin_client)
             text("INSERT INTO pedidos (cliente_id, data) VALUES (:c, '2026-01-01') RETURNING id"), {"c": customer_id}
         ).scalar()
         conn.execute(
-            text("INSERT INTO itens_pedidos (pedido_id, livro_id, quantidade, preco_unitario) VALUES (:o, :b, 1, 15.00)"),
+            text("INSERT INTO itens_pedidos (pedido_id, livro_id, titulo, quantidade, preco_unitario) VALUES (:o, :b, 'Test Book B', 1, 15.00)"),
             {"o": order_id, "b": book_id},
         )
     try:
         response = admin_client.get(f"/orders/{order_id}")
         assert response.status_code == 200
         assert response.json()["total"] == 15.0
+    finally:
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM itens_pedidos WHERE pedido_id = :id"), {"id": order_id})
+            conn.execute(text("DELETE FROM pedidos WHERE id = :id"), {"id": order_id})
+            conn.execute(text("DELETE FROM clientes WHERE id = :id"), {"id": customer_id})
+
+
+def test_create_db_fills_the_title_of_old_items(sample_order, admin_client):
+    # C20: items saved before the title column have no title; create_db.py
+    # fills them with the title the book has now
+    book_id = sample_order["book_b"]["id"]
+    with engine.begin() as conn:
+        customer_id = conn.execute(
+            text("INSERT INTO clientes (nome, email) VALUES ('Old Customer', 'old@test.com') RETURNING id")
+        ).scalar()
+        order_id = conn.execute(
+            text("INSERT INTO pedidos (cliente_id, data) VALUES (:c, '2026-01-01') RETURNING id"), {"c": customer_id}
+        ).scalar()
+        conn.execute(
+            text("INSERT INTO itens_pedidos (pedido_id, livro_id, quantidade, preco_unitario) VALUES (:o, :b, 1, 15.00)"),
+            {"o": order_id, "b": book_id},
+        )
+    try:
+        subprocess.run([sys.executable, "create_db.py"], cwd=ROOT, check=True, capture_output=True)
+
+        order = admin_client.get(f"/orders/{order_id}").json()
+        assert [item["title"] for item in order["items"]] == ["Test Book B"]
     finally:
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM itens_pedidos WHERE pedido_id = :id"), {"id": order_id})
