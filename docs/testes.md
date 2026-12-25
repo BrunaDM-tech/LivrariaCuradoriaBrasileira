@@ -23,6 +23,8 @@ Os testes automatizados ficam na pasta [`tests/`](../tests) e usam **pytest** co
 |---|---|
 | `test_get_nonexistent_order_returns_404` | Pedido inexistente dá `404` |
 | `test_get_order_returns_customer_books_and_total` | O pedido traz o nome do cliente, os livros e o total certo; o mesmo livro fica numa linha só |
+| `test_order_keeps_the_title_of_the_day_it_was_bought` | Mudar o título de um livro no catálogo não muda os pedidos já feitos (C20) |
+| `test_create_db_fills_the_title_of_old_items` | Um item gravado antes da coluna `titulo` ganha o título do livro quando o `create_db.py` roda (C20) |
 | `test_old_order_with_one_line_per_copy_is_shown_as_saved` | Pedidos antigos, com uma linha por exemplar, continuam aparecendo como foram gravados |
 | `test_old_order_that_breaks_a_rule_is_still_shown` | Um pedido antigo que quebra uma regra de hoje (e-mail sem `@`) aparece, em vez de dar erro `500` |
 | `test_delete_sold_book_returns_409` | Livro que está em um pedido não é apagado (`409`) e continua no catálogo |

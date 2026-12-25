@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/BrunaDM-tech/LivrariaCuradoriaBrasileira/actions/workflows/ci.yml)
 
-Loja on-line de literatura brasileira: catálogo, carrinho, checkout, estoque e área de administração. É um **monólito modular** em Python, com as regras de negócio modeladas com **DDD**, escrito a partir de **especificações** e coberto por **122 testes** automatizados.
+Loja on-line de literatura brasileira: catálogo, carrinho, checkout, estoque e área de administração. É um **monólito modular** em Python, com as regras de negócio modeladas com **DDD**, escrito a partir de **especificações** e coberto por **124 testes** automatizados.
 
 **No ar:** [site](https://livrariacuradoriabrasileira.onrender.com/) · [API (Swagger)](https://livrariacuradoriabrasileira.onrender.com/docs) · [catálogo em JSON](https://livrariacuradoriabrasileira.onrender.com/books)
 
@@ -150,11 +150,11 @@ O plano das etapas, com o problema que cada peça resolve, está em [`docs/READM
 | Domínio, sem banco | 19 | Regras do agregado `Order`, do `Money`, do estoque e do barramento |
 | Estoque e concorrência | 21 | Cada cenário da spec do estoque, com threads disputando o mesmo livro |
 | Idempotência | 8 | Pedido repetido com a mesma chave, chave reusada com outro pedido e dois envios simultâneos |
-| API e integração | 53 | Rotas, banco, chave de admin, checkout, site e sinopse (com a IA trocada por uma função falsa) |
+| API e integração | 55 | Rotas, banco, chave de admin, checkout, site e sinopse (com a IA trocada por uma função falsa) |
 | Terminal, arquitetura e configuração | 9 | Compra no terminal, fronteiras de `main.py` e `app.py` e a URL do banco |
 | Documentação | 12 | Links de cada página de `docs/`, `specs/` e do README, e todo teste descrito em `docs/testes.md` |
 
-A cada pull request, o CI sobe um PostgreSQL, cria as tabelas, roda os **122 testes** e o `lint-imports`, com 4 contratos de fronteira. O Render só publica depois do CI verde. O que cada teste verifica está em [`docs/testes.md`](docs/testes.md).
+A cada pull request, o CI sobe um PostgreSQL, cria as tabelas, roda os **124 testes** e o `lint-imports`, com 4 contratos de fronteira. O Render só publica depois do CI verde. O que cada teste verifica está em [`docs/testes.md`](docs/testes.md).
 
 ---
 
@@ -168,7 +168,7 @@ main.py      rotas HTTP          app.py    aplicação de terminal
 site/        loja e área do admin
 specs/       o que o sistema faz (regras e cenários)
 docs/        como e por quê (C4, ADRs, API, testes, guia)
-tests/       122 testes
+tests/       124 testes
 ```
 
 ---
@@ -191,7 +191,7 @@ O site abre em <http://localhost:8000>. Sem Docker, banco de testes e deploy: [g
 
 - O **pagamento é simulado**: o site mostra a forma escolhida, mas nada é cobrado.
 - O histórico da **previsão de vendas é simulado**, gerado a partir do título; a regressão linear é real.
-- A leitura de um pedido ainda faz `JOIN` com a tabela `livros`, do catálogo, e o relatório de mais vendidos ainda fica fora dos módulos.
+- O relatório de mais vendidos ainda fica fora dos módulos e lê a tabela `livros`, do catálogo, direto.
 
 ---
 

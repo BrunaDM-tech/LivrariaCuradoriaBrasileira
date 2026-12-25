@@ -78,7 +78,8 @@ O **catálogo**, os **pedidos** e o **estoque** são módulos, e as rotas chamam
 
 - **Antes de gravar**, o módulo de pedidos pergunta o preço ao catálogo e a quantidade ao estoque.
 - **Depois de gravar**, ele publica `OrderPlaced` no barramento, e o estoque dá baixa na mesma transação.
-- **Ainda fora dos módulos:** o relatório de mais vendidos continua em `database.py`. Para mostrar o título de cada item, a leitura de um pedido ainda faz JOIN com a tabela `livros`, do catálogo.
+- **Ainda fora dos módulos:** o relatório de mais vendidos continua em `database.py`.
+- **Leitura de um pedido:** cada item guarda o título e o preço do dia da compra, então o módulo de pedidos lê só as próprias tabelas, sem `JOIN` com `livros`.
 
 ```mermaid
 flowchart LR
@@ -176,7 +177,7 @@ Os dois jeitos aparecem na mesma compra: o pedido **pergunta** ao estoque antes 
 4. Um agregado se refere a outro **só pelo id** (o item do pedido guarda o id do livro, e não o livro inteiro).
 5. As regras 1 e 3 são verificadas no CI pelo import-linter (`.importlinter`). Para `main.py` e `app.py`, que não são pacotes, quem verifica é `tests/test_architecture.py`.
 
-A regra 2 ainda tem duas exceções, listadas abaixo. A tabela `stock` também está ligada à tabela `livros` por chave estrangeira (`ON DELETE CASCADE`). Isso é uma escolha consciente: é o banco garantindo a consistência, e nenhum módulo lê a tabela do outro por causa disso.
+A regra 2 ainda tem uma exceção, o relatório de mais vendidos, listada abaixo. A tabela `stock` também está ligada à tabela `livros` por chave estrangeira (`ON DELETE CASCADE`). Isso é uma escolha consciente: é o banco garantindo a consistência, e nenhum módulo lê a tabela do outro por causa disso.
 
 ### Próximos passos
 
@@ -185,5 +186,4 @@ Estas peças não estão em nenhuma etapa do plano. Cada uma entra quando o prob
 | Peça | Problema que resolve |
 |---|---|
 | Módulo `reports` | Os mais vendidos ainda ficam em `database.py`, e a previsão de vendas em `main.py`, fora dos módulos. O relatório de mais vendidos também lê as tabelas `livros` e `itens_pedidos` direto (exceção à regra 2) |
-| Leitura de pedido sem o `JOIN` com `livros` | Para mostrar o título de cada item, o módulo de pedidos lê a tabela do catálogo (exceção à regra 2). O item poderia guardar o título do dia da compra, como já guarda o preço |
 | Expirar chaves de idempotência | As chaves do `POST /orders` ficam guardadas para sempre na tabela `order_requests`. Quando ela crescer, as chaves com mais de alguns dias podem ser apagadas, porque ninguém tenta de novo uma compra tão antiga |
