@@ -37,7 +37,7 @@ As capas são carregadas da [Open Library](https://openlibrary.org) e ligadas ao
 - **Atualizar** todos os dados de um livro.
 - **Remover** um livro. Livros que já foram vendidos não podem ser apagados, para não quebrar o histórico de pedidos (resposta `409`).
 - **Proteger as rotas de admin** (cadastrar, atualizar, remover, repor estoque, consultar pedido, mais vendidos e previsão de vendas) com uma chave enviada no cabeçalho `X-API-Key`. O catálogo e a criação de pedidos continuam públicos.
-- Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos, clientes, itens e livros).
+- Consultar um **pedido** pelo id, com o nome do cliente, os livros comprados e o total (consulta com `JOIN` entre pedidos e clientes). Cada item mostra o título e o preço do dia da compra: se o livro mudar depois no catálogo, o pedido não muda.
 - **Criar um pedido** (finalizar a compra): cadastra o cliente, grava o pedido com os itens e **dá baixa no estoque**, tudo numa transação só. O preço de cada livro vem do banco, nunca do pedido enviado. Sem estoque suficiente, a resposta é `409` e nada é gravado; isso vale também quando duas clientes disputam o último exemplar ao mesmo tempo. Com o cabeçalho `Idempotency-Key`, um pedido enviado de novo devolve o pedido já feito, em vez de criar outro.
 - Relatório de **livros mais vendidos**, com quantidade vendida e valor total de cada livro (`JOIN` + `GROUP BY` + `SUM`).
 - **Sinopse por IA** de um livro (API da Anthropic). Cada livro é gerado uma vez só e fica guardado na memória do servidor, para não pagar de novo pela mesma sinopse.

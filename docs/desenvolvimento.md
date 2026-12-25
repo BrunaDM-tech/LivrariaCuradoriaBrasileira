@@ -152,6 +152,7 @@ Remove-Item Env:DATABASE_URL
 
 - **Estoque (etapa 4):** rode o mesmo comando acima **uma vez** contra o banco do Render, **antes** do merge. Ele cria a tabela `stock` e dá 10 unidades a cada livro que já existe; as outras tabelas não mudam. O código antigo ignora a tabela nova, então o site continua no ar. Se o merge viesse antes, o deploy automático publicaria o código novo, e as rotas de livros e pedidos dariam erro até a tabela existir.
 - **Idempotência:** do mesmo jeito, rode o comando acima **antes** do merge. Ele cria a tabela `order_requests` e não muda as outras. Sem ela, o `POST /orders` com o cabeçalho `Idempotency-Key`, que o site passa a enviar, daria erro.
+- **Título no item do pedido:** rode o comando acima **duas vezes**: uma **antes** do merge e outra **depois** do deploy. A primeira cria a coluna `titulo` em `itens_pedidos` e preenche os itens antigos. O código antigo continua no ar até o deploy e grava itens sem título; a segunda execução preenche esses itens. As duas execuções só mexem em itens sem título.
 
 ## Estrutura de pastas
 
@@ -243,7 +244,7 @@ LivrariaCuradoriaBrasileira/
 | `stock`         | `book_id` → `livros` (apagado junto com o livro), `quantity` (nunca negativa) |
 | `clientes`      | `id`, `nome`, `email`                                          |
 | `pedidos`       | `id`, `cliente_id` → `clientes`, `data`                        |
-| `itens_pedidos` | `id`, `pedido_id` → `pedidos`, `livro_id` → `livros`, `quantidade`, `preco_unitario` |
+| `itens_pedidos` | `id`, `pedido_id` → `pedidos`, `livro_id` → `livros`, `titulo` e `preco_unitario` do dia da compra, `quantidade` |
 | `order_requests` | `idempotency_key` (chave primária), `request_hash`, `order_id` → `pedidos` (apagado junto com o pedido), `created_at` |
 
 A tabela `stock` tem nome em inglês porque nasceu com o módulo `stock`, na etapa 4. Na execução que cria essa tabela, cada livro que já existe ganha 10 unidades. Rodar `create_db.py` de novo não muda nenhuma quantidade.

@@ -40,6 +40,7 @@ O **pagamento é simulado**: o site mostra a forma escolhida (cartão de crédit
 | C17 | Dois envios com a mesma chave **ao mesmo tempo** geram um pedido só, e os dois recebem o mesmo número. | Implementada |
 | C18 | Uma tentativa que falhou (`404`, `409`, `422`) **não ocupa** a chave: tentar de novo pode dar certo. | Implementada |
 | C19 | **Sem chave**, o checkout funciona como antes: cada envio é um pedido novo. | Implementada |
+| C20 | O pedido **guarda o título do momento da compra** em cada item, como guarda o preço (C7). Se o título mudar depois no catálogo, o pedido não muda. | Implementada |
 
 ## Cenários
 
@@ -101,6 +102,15 @@ Teste: `test_create_order_saves_items_and_total`
 **Então** o pedido continua mostrando R$ 34,90 e o total não muda
 
 Teste: `test_order_keeps_price_after_catalog_change`
+
+### C20: o título muda depois da compra
+**Dado** um pedido com 2 "Test Book A"
+**Quando** a administradora muda o título do livro para "Test Book A, revised edition"
+**Então** o pedido continua mostrando "Test Book A"
+
+Teste: `test_order_keeps_the_title_of_the_day_it_was_bought`
+
+Os itens gravados antes desta regra não tinham título. O `create_db.py` os preenche com o título que o livro tem no dia da migração, porque o título do dia da compra nunca foi gravado (`test_create_db_fills_the_title_of_old_items`).
 
 ### C10: pedido entra nos mais vendidos
 **Dado** um pedido com 2 "Dom Casmurro"
